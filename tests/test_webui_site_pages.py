@@ -148,14 +148,14 @@ class StubPool:
 
         if "WITH page AS MATERIALIZED" in statement:
             rows = [{"ucid": ucid, "name": pilot["name"], "value": pilot["playtime"],
-                     "playtime": pilot["playtime"], "sorties": pilot.get("sessions", 0),
+                     "playtime": pilot["playtime"], "sorties": pilot.get("takeoffs", 0),
                      "takeoffs": pilot.get("takeoffs", 0), "landings": pilot.get("landings", 0),
                      "kills": pilot.get("kills", 0), "pvp": pilot.get("pvp", 0),
                      "crashes": pilot.get("crashes", 0), "ejections": pilot.get("ejections", 0),
                      "aircraft": (pilot.get("aircraft") or [{}])[0].get("aircraft", "")}
                     for ucid, pilot in PILOTS.items() if on_site(pilot)]
             rows += [{"ucid": f"u-many-{index}", "name": name, "value": 60, "playtime": 60,
-                      "sorties": 1, "takeoffs": 1, "landings": 1, "kills": 1, "pvp": 0,
+                      "sorties": 1, "landings": 1, "kills": 1, "pvp": 0,
                       "crashes": 0, "ejections": 0, "aircraft": ""}
                      for index, name in enumerate(MANY, start=1)]
             return _window(rows, params)
@@ -296,7 +296,7 @@ def sign_in_controls(markup: str) -> list[str]:
     import html
 
     return [html.unescape(href) for href in
-            re.findall(r'<a class="btn btn-sm" href="([^"]*)"', markup)]
+            re.findall(r'<a class="btn[^"]*" href="([^"]*)"', markup)]
 
 
 def get(app, path):
@@ -428,7 +428,7 @@ def test_the_table_prints_every_column_in_the_mockups_order(config_dir, bus):
     app, _ = build(config_dir)
     markup = get(app, "/rankings").text
     head = _head(markup)
-    labels = ["Pilot", "Playtime", "Sorties", "Takeoffs", "Landings", "Kills", "PvP", "Crashes",
+    labels = ["Pilot", "Playtime", "Sorties", "Landings", "Kills", "PvP", "Crashes",
               "Ejections", "Most flown"]
     positions = [head.index(label) for label in labels]
     assert positions == sorted(positions), "the columns are not in the mockup's order"
@@ -438,7 +438,7 @@ def test_the_table_prints_every_column_in_the_mockups_order(config_dir, bus):
 def test_every_figure_column_is_a_sort_link_and_the_rank_and_airframe_are_not(config_dir, bus):
     app, _ = build(config_dir)
     head = _head(get(app, "/rankings").text)
-    for key in ("name", "playtime", "sorties", "takeoffs", "landings", "kills", "pvp", "crashes",
+    for key in ("name", "playtime", "sorties", "landings", "kills", "pvp", "crashes",
                 "ejections"):
         assert f"sort={key}" in head, f"the {key} column is not a sort link"
     assert "sort=aircraft" not in head and "sort=rank" not in head
@@ -490,7 +490,7 @@ def test_the_pager_keeps_the_sort_so_page_two_is_the_same_order(config_dir, bus)
 def test_the_wide_row_renders_every_figure_and_the_airframe(config_dir, bus):
     app, _ = build(config_dir)
     markup = get(app, "/rankings").text
-    for figure in ("111", "1,111", "1,119", "1,121", "1,113", "1,115", "1,123", "1,125"):
+    for figure in ("111", "1,119", "1,121", "1,113", "1,115", "1,123", "1,125"):
         assert figure in markup, f"the figure {figure} did not reach the wide row"
     assert "F-16C_50" in markup, "the favourite airframe did not reach the row"
 
@@ -677,8 +677,10 @@ def test_the_profile_renders_totals_airframes_servers_and_the_link(config_dir, b
     assert response.status_code == 200
     markup = response.text
     for expected in ("Root One", "111", "1,111", "1,113", "1,119", "F-16C_50", "Root-1",
-                     "2026-11-06", "Root One Alt", 'href="/player/u-root-1b"'):
+                     "2026-11-06"):
         assert expected in markup, f"'{expected}' did not reach the profile"
+    # a pilot has ONE player ID: the second UCID of the same Discord link is not listed here
+    assert "Root One Alt" not in markup and 'href="/player/u-root-1b"' not in markup
 
 
 def test_the_profile_never_renders_a_discord_id_or_a_clock_time(config_dir, bus):
@@ -719,7 +721,7 @@ def test_no_database_renders_the_empty_state_on_every_page(config_dir):
     for path in ("/rankings", "/player/u-root-1", "/players?q=Root"):
         response = get(app, path)
         assert response.status_code == 200, path
-        assert "The statistics database is not available yet" in response.text, path
+        assert "Statistics are not available yet" in response.text, path
 
 
 # ------------------------------------------------------------------------------- the search
@@ -796,6 +798,51 @@ def test_the_nav_offers_the_pages_that_are_served(config_dir, bus):
     assert "/squadrons" not in markup, "the nav offers a page this build does not serve"
 
 
+#: the menu a site renders when its block names NO ``nav:``: the model's own order, without the id
+#: whose page this build does not serve (``squadrons``), each at the address the site serves it at.
+DEFAULT_MENU = [("Overview", ""), ("Servers", "/fleet"), ("Leaderboard", "/rankings"),
+                ("Pilots", "/players")]
+
+
+def _menu(markup: str) -> list[tuple[str, str]]:
+    """The site's menu as (label, href) per entry, in the order the document draws them."""
+    nav = markup.split('<nav class="nav"', 1)[1].split("</nav>", 1)[0]
+    return [(label.strip(), href)
+            for href, label in re.findall(r'href="([^"]*)"[^>]*>([^<]*)</a>', nav)]
+
+
+def _expected_menu(prefix: str = "") -> list[tuple[str, str]]:
+    """The default menu with *prefix* in front of every address (the empty path is the site root)."""
+    site = types.SimpleNamespace(prefix=prefix)
+    return [(label, site_pages.site_url(site, path)) for label, path in DEFAULT_MENU]
+
+
+def _no_nav_config() -> dict:
+    """Two sites, neither naming a ``nav:`` list — the menu is then the model's default."""
+    return {"sites": {"root": {"slug": "", "branding": {"title": "Root Site"}},
+                      "group1": {"slug": "group1", "group_role": "5th Guards",
+                                 "branding": {"title": "5th Guards"}}}}
+
+
+def test_a_site_that_names_no_nav_renders_the_default_menu_with_servers(config_dir, bus):
+    """A site whose block names no nav still offers Servers, at ``/fleet``, with no configuration."""
+    app, _ = build(config_dir, config=_no_nav_config())
+    menu = _menu(get(app, "/").text)
+    assert menu == _expected_menu(), menu
+    assert ("Servers", "/fleet") in menu, menu
+    for _label, href in menu:
+        assert get(app, href).status_code == 200, f"the menu entry {href} does not answer"
+
+
+def test_a_group_site_renders_the_same_menu_inside_its_own_prefix(config_dir, bus):
+    """The group site's `Servers` sits inside its own tree, like every other entry it renders."""
+    app, _ = build(config_dir, config=_no_nav_config())
+    menu = _menu(get(app, "/group1/rankings").text)
+    assert menu == _expected_menu("/group1"), menu
+    assert ("Servers", "/group1/fleet") in menu, menu
+    assert get(app, "/group1/fleet").status_code == 200
+
+
 def test_the_served_page_ids_are_registered(config_dir, bus):
     app, registrar = build(config_dir)
     owned = {route.path for route in registrar.routes if getattr(route, "path", None)}
@@ -811,7 +858,7 @@ def test_the_pages_render_in_the_sites_own_language(config_dir, bus):
     app, _ = build(config_dir, config=config)
     assert "Kennzahl" in get(app, "/rankings").text
     assert "Pilotensuche" in get(app, "/players").text
-    assert "Auch bekannt als" in get(app, "/player/u-root-1").text
+    assert "Wie sie fliegen" in get(app, "/player/u-root-1").text
 
 
 def test_the_stored_language_cookie_beats_the_sites_declared_language(config_dir, bus):
@@ -941,7 +988,7 @@ def test_the_page_helpers_format_the_figures_the_bot_reports():
 def test_the_players_page_is_the_search_path_the_nav_declares():
     assert site_pages.SEARCH_PATH == site_pages.NAV_PATHS["players"]
     assert site_pages.page_modules()[1] is site_leaderboard
-    assert set(site_pages.SERVED_NAV_IDS) == {"overview", "leaderboard", "players"}
+    assert set(site_pages.SERVED_NAV_IDS) == {"overview", "leaderboard", "servers", "players"}
 
 
 # ----------------------------------------------------------------------------- the sign-in control
@@ -1019,16 +1066,15 @@ def test_the_players_list_keeps_its_short_lead_and_no_withheld_inventory(config_
 
 
 def test_the_public_profile_states_what_it_shows_and_no_link_state(config_dir, bus):
-    """``Public profile.`` plus the sentence naming what IS shown, the character tag kept — and no
-    tag saying whether the pilot has a Discord account, neither for a linked nor a lone pilot."""
+    """The character tag is the profile's only statement about the pilot, and no tag says whether
+    they have a Discord account — neither for a linked nor a lone pilot. The profile carries no
+    "what is withheld" inventory: a list of things a page does NOT store reads as things it does."""
     app, _ = build(config_dir)
     for ucid in ("u-root-1", "u-root-2"):  # linked and not linked
         markup = get(app, f"/player/{ucid}").text
         for fragment in WITHHELD_FRAGMENTS:
             assert fragment not in markup, f"{fragment!r} is printed on {ucid}'s profile"
     markup = get(app, "/player/u-root-1").text
-    assert "Public profile." in markup, "the profile lost its short lead"
-    assert ("This is what anybody sees for a pilot without signing in: name, squadron, playtime "
-            "and the combat figures.") in markup, "the profile lost the sentence naming what it shows"
+    assert "no session has been recorded" not in markup.lower(), "the inventory is back"
     tags = re.findall(r'<span class="tag">([^<]*)</span>', markup)
     assert tags == ["PvP and PvE community"], f"the tag row carries more than the character: {tags}"

@@ -7,6 +7,7 @@ import discord
 import glob
 import gzip
 import json
+import logging
 import math
 import os
 import platform
@@ -63,6 +64,7 @@ from core.services.registry import ServiceRegistry
 from core.utils import configwrite
 from core.utils.configwrite import ConfigWriteError
 from core.utils.helper import YAMLError, cache_with_expiration
+from core.utils.os import read_version_marker
 
 from core.utils.yaml_helper import new_yaml
 from ruamel.yaml.error import MarkedYAMLError
@@ -95,10 +97,23 @@ def _discard_own_file(path: str, log: Any) -> None:
 
 
 REPO_URL = "https://api.github.com/repos/Special-K-s-Flightsim-Bots/DCSServerBot/releases"
+#: The branch an installation that came from an ARCHIVE follows - the same one ``update.py``
+#: installs. A checkout follows the branch it sits on instead, and asks git about it.
+MAIN_BRANCH = 'master'
+BRANCH_URL = "https://api.github.com/repos/Special-K-s-Flightsim-Bots/DCSServerBot/branches/{}"
+#: The main branch's own ``version.py``, read raw: it is the version such an installation would move
+#: to, and a release tag cannot answer that (the branch moves without one).
+BRANCH_VERSION_URL = f"https://raw.githubusercontent.com/Special-K-s-Flightsim-Bots/DCSServerBot/{MAIN_BRANCH}/version.py"
+
+#: How long GitHub gets to answer an update check on a RUNNING node. A check that hangs must not
+#: stall a boot, a console poll or a lifecycle command.
+GITHUB_CHECK_TIMEOUT = 15.0
 LOGIN_URL = 'https://api.digitalcombatsimulator.com/gameapi/login/'
 LOGOUT_URL = 'https://api.digitalcombatsimulator.com/gameapi/logout/'
 UPDATER_URL = 'https://api.digitalcombatsimulator.com/gameapi/updater/branch/{}/'
 LICENSES_URL = 'https://www.digitalcombatsimulator.com/checklicenses.php'
+
+log = logging.getLogger(__name__)
 
 RESTART = -1
 SHUTDOWN = -2
@@ -261,6 +276,69 @@ def _unpin_argv(repo: Any, state: _GitState) -> list[str] | None:
     return ['checkout', '-b', default, '--track', f'origin/{default}']
 
 
+def _dependent_names(instances) -> list[str]:
+    """The names this node's servers have to another cluster: ``instance.server_name``, never the instance key.
+
+    The rows are read by consumers that compare ``server.name`` — which comes from ``Config/serverSettings.lua``
+    and differs from the ``instances:`` key (the Saved Games folder) in any normal install. A row keyed by the
+    folder name matches no server, so a follower would publish 0 while its DCS runs.
+
+    ``None`` and the ``n/a`` placeholder name no server, so neither is registered.
+    """
+    names = set()
+    for instance in instances:
+        name = getattr(instance, 'server_name', None)
+        if name and name != 'n/a':
+            names.add(name)
+    return sorted(names)
+
+
+def update_target(branch: str | None, version: str | None) -> str:
+    """How an update's audit rows name what is being updated TO.
+
+    Built from whichever halves the caller supplied: the autoupdate timer and a cron action name the branch only, a
+    website action and ``/dcs update`` name both, and a caller that names neither still gets a readable phrase.
+    """
+    if version and branch:
+        return f"version {version}@{branch}"
+    if version:
+        return f"version {version}"
+    if branch:
+        return f"branch {branch}"
+    return "the newest version"
+
+
+async def send_audit(node, message: str, *, actor: str | None = None) -> None:
+    """Write ONE audit row through the bot service, and never raise.
+
+    The bot service runs on the master only, so a row written on any other node travels as the same RPC the update's
+    end row has always used. Auditing reports on work that is already under way: a failed write is logged to the module
+    logger and the caller continues — an audit must never be able to abort the update, the step-down or the restore it
+    reports on.
+
+    :param actor: the Discord user's display name when a person triggered the work, otherwise ``None``. It travels in
+        the entry's own ``actor`` column, never inside the message.
+    """
+    from services.bot import BotService
+    from services.servicebus import ServiceBus
+
+    params: dict[str, Any] = {"message": message}
+    if actor:
+        params["actor"] = actor
+    try:
+        bus = ServiceRegistry.get(ServiceBus)
+        if bus is None:
+            raise RuntimeError("no bot service is running in this process")
+        await bus.send_to_node({
+            "command": "rpc",
+            "service": BotService.__name__,
+            "method": "audit",
+            "params": params
+        })
+    except Exception as ex:
+        log.warning(f"- Could not write the audit entry '{message}': {ex}")
+
+
 class NodeImpl(Node):
 
     def __init__(self, name: str, config_dir: str = 'config', restarted: bool = False):
@@ -285,6 +363,10 @@ class NodeImpl(Node):
         #: the resources this node uses, as ``{resource_id: scope}`` — filled by register_resources() and followed by
         #: the federation loop, which is why it is a field and not a local
         self.resources: dict[str, str] = {}
+        #: the last dependency-name mismatch logged per resource, as ``(dependents, running)``. The mismatch is a
+        #: permanent misconfiguration and ``publish`` runs every five seconds, so it is logged once per distinct pair of
+        #: sets and repeats drop to DEBUG.
+        self._mismatch_logged: dict[str, tuple[frozenset, frozenset]] = {}
         #: whether a DCS installer is running right now. A shared installation's window must NOT be given back while
         #: it is: the window is what keeps the other clusters' servers down for the duration of the install.
         self.installer_running = False
@@ -848,12 +930,16 @@ class NodeImpl(Node):
         share one installation, so the dependency cannot depend on anybody enabling it. Harmless without a federation
         — a single cluster simply registers its own resource — and it is the row that lets a *second* cluster see the
         sharing at all.
+
+        Run twice per boot: once here, and again from ``ServiceBus.init_servers`` once ``instance.server`` is bound —
+        ``server_name`` resolves the bound server first, so a rename between boots is registered under its current
+        name. The registry upserts its rows and prunes the ones outside the new set, so the repeat is safe.
         """
         if not self.installation:
             return
         try:
             identity = utils.ResourceIdentity.of(self.installation, 'dcs_installation')
-            servers = sorted(self.instances)
+            servers = _dependent_names(self.instances.values())
             await ResourceRegistry(self).register(
                 identity, dependents=[('server', name) for name in servers])
             self.resources[identity.id] = scope_of(identity.resource_type)
@@ -946,14 +1032,14 @@ class NodeImpl(Node):
                     # has to be able to see it, because ``/node upgrade`` is what offers to move back
                     # onto the update stream. The version check needs no git at all, so it answers
                     # this case too.
-                    return await self._upgrade_pending_non_git()
+                    return await self._upgrade_pending_release()
                 origin = repo.remotes.origin
                 origin.fetch()
                 state = _read_git_state(repo)     # the fetch moved the remote refs, not HEAD
                 if state.target and state.target != state.current:
                     return True
         except git.InvalidGitRepositoryError:
-            return await self._upgrade_pending_non_git()
+            return await self._upgrade_pending_zip()
         except git.GitCommandError as ex:
             self.log.error('  => Autoupdate failed!')
             changed_files = set()
@@ -973,24 +1059,71 @@ class NodeImpl(Node):
             self.log.error(ex)
         return False
 
-    async def _upgrade_pending_non_git(self) -> bool:
+    async def _github_json(self, url: str, what: str) -> Any | None:
+        """GET *url* as JSON, or ``None`` when it could not be read — SAYING WHY in the log.
+
+        ``None`` is "unknown", never "nothing to do". An update check that was refused or that timed
+        out has to be visible as a failed check: reported as an installation with nothing waiting, a
+        rate-limited node looks exactly like a current one and never updates again.
+        """
         try:
             async with aiohttp.ClientSession() as session:
-                async with session.get(REPO_URL, proxy=self.proxy, proxy_auth=self.proxy_auth) as response:
+                async with session.get(url, proxy=self.proxy, proxy_auth=self.proxy_auth,
+                                       timeout=aiohttp.ClientTimeout(total=GITHUB_CHECK_TIMEOUT)) as response:
+                    if response.status == 403:
+                        self.log.warning(f'- GitHub refused the check for {what} (anonymous rate limit '
+                                         f'exhausted): whether an update is available is UNKNOWN.')
+                        return None
                     response.raise_for_status()
-                    result = await response.json()
-                    current_version = re.sub('^v', '', __version__)
-                    latest_version = re.sub('^v', '', result[0]["tag_name"])
+                    return await response.json(content_type=None)
+        except Exception as ex:
+            self.log.warning(f'- Could not check {what}: {ex}')
+            return None
 
-                    if parse(latest_version) > parse(current_version):
-                        return True
-        except aiohttp.ClientResponseError as ex:
-            # ignore rate limits
-            if ex.status != 403:
-                raise
-        except IndexError:
+    async def _upgrade_pending_release(self) -> bool:
+        """Whether a RELEASE newer than this installation exists.
+
+        The question a PINNED checkout has to ask: it follows no branch, so a tag is the only thing it
+        could move to — and leaving the pin is the operator's decision, not this check's.
+        """
+        result = await self._github_json(REPO_URL, 'the release list')
+        if not isinstance(result, list) or not result:
+            if result is not None:
+                self.log.error(f"Corrupt response from GitHub: {repr(result)}")
+            return False
+        try:
+            latest_version = re.sub('^v', '', result[0]["tag_name"])
+        except (KeyError, TypeError):
             self.log.error(f"Corrupt response from GitHub: {repr(result)}")
-        return False
+            return False
+        current_version = re.sub('^v', '', __version__)
+        return parse(latest_version) > parse(current_version)
+
+    async def _main_branch_commit(self) -> str | None:
+        """The commit the MAIN branch is on, or ``None`` when GitHub could not be read."""
+        result = await self._github_json(BRANCH_URL.format(MAIN_BRANCH), f'the {MAIN_BRANCH} branch')
+        if not isinstance(result, dict):
+            if result is not None:
+                self.log.warning(f'- GitHub answered the {MAIN_BRANCH} branch check without a commit.')
+            return None
+        try:
+            return result['commit']['sha']
+        except (KeyError, TypeError):
+            self.log.warning(f'- GitHub answered the {MAIN_BRANCH} branch check without a commit.')
+            return None
+
+    async def _upgrade_pending_zip(self) -> bool:
+        """Whether an installation that came from an ARCHIVE has a newer commit to move to.
+
+        It follows the MAIN branch — the one ``update.py`` installs — and it has no history of its own,
+        so the comparison is that branch's tip against the commit the last SUCCESSFUL update recorded
+        (``version.sha``). No marker means no update has ever completed, so an update IS pending: that
+        is the answer ``update.py`` gives for the same installation, and the two must not disagree.
+        """
+        target = await self._main_branch_commit()
+        if not target:
+            return False
+        return target != read_version_marker()
 
     async def _latest_version(self) -> str | None:
         """The version number of the revision this install would move to, or ``None`` when it cannot be read.
@@ -999,8 +1132,9 @@ class NodeImpl(Node):
 
         * a checkout updates from its **branch**, so the number is the branch tip's own ``version.py`` — a branch
           carries no release tags, so the tag would answer a different question entirely;
-        * an install that came from a release (no checkout) updates to the newest **release**, and that tag is
-          exactly the number it would move to.
+        * an install that came from an **archive** (no checkout) follows the MAIN branch too, so the number is
+          that branch's ``version.py``. Its release tag is NOT the answer: the branch moves between releases
+          without moving the tag, and a feature release read as the old tag would be applied unattended.
 
         ``None`` means "could not be read", never "no update": the caller then keeps the previous behaviour and lets
         the update through — the safe direction, because a guess here could hold an update back for a version the
@@ -1009,12 +1143,12 @@ class NodeImpl(Node):
         try:
             import git  # type: ignore[import-not-found]
         except ImportError:
-            return await self._latest_version_release()
+            return await self._latest_version_main()
         try:
             repo = git.Repo('.')
         except git.InvalidGitRepositoryError:
-            # no checkout at all: the install came from a release, and that tag is what it would move to
-            return await self._latest_version_release()
+            # no checkout at all: this install came from an archive and follows the main branch
+            return await self._latest_version_main()
         try:
             with closing(repo) as repo:
                 branch = repo.active_branch.name
@@ -1028,21 +1162,23 @@ class NodeImpl(Node):
             self.log.debug(f"Could not read the version of the remote branch: {ex}")
             return None
 
-    async def _latest_version_release(self) -> str | None:
-        """The newest release tag GitHub reports, read the way ``_upgrade_pending_non_git`` reads it.
+    async def _latest_version_main(self) -> str | None:
+        """The version an ARCHIVE installation would move to: the MAIN branch's own ``version.py``.
 
-        Deliberately its own request instead of a refactor of that check: that one answers a yes/no and this one
-        needs the number, and editing a working update path for six duplicated lines is the worse trade.
+        The branch is read raw because that file is the only place its version number lives — a
+        branch publishes no tag, so there is nothing else to ask.
         """
         try:
             async with aiohttp.ClientSession() as session:
-                async with session.get(REPO_URL, proxy=self.proxy, proxy_auth=self.proxy_auth) as response:
+                async with session.get(BRANCH_VERSION_URL, proxy=self.proxy, proxy_auth=self.proxy_auth,
+                                       timeout=aiohttp.ClientTimeout(total=GITHUB_CHECK_TIMEOUT)) as response:
                     response.raise_for_status()
-                    result = await response.json()
-                    return re.sub('^v', '', result[0]["tag_name"])
+                    blob = await response.text()
         except Exception as ex:
-            self.log.debug(f"Could not read the latest release tag: {ex}")
+            self.log.warning(f"Could not read the version of the {MAIN_BRANCH} branch: {ex}")
             return None
+        match = re.search(r'^__version__\s*=\s*[\'"]([^\'"]+)', blob, re.MULTILINE)
+        return match.group(1) if match else None
 
     async def upgrade_versions(self) -> tuple[str, str] | None:
         """``(installed, latest)`` when an upgrade is pending AND both numbers could be read, else ``None``.
@@ -1075,7 +1211,7 @@ class NodeImpl(Node):
             try:
                 rc = await self._upgrade_pending_git()
             except ImportError:
-                rc = await self._upgrade_pending_non_git()
+                rc = await self._upgrade_pending_zip()
         except Exception as ex:
             self.log.exception(ex)
             raise
@@ -2195,7 +2331,8 @@ class NodeImpl(Node):
         return next(iter(self.resources), None)
 
     async def federated_update(self, resource_id: str, *, branch: str | None = None, version: str | None = None,
-                               warn_times: list[int] | None = None) -> int:
+                               warn_times: list[int] | None = None,
+                               on_start: Callable[[], Awaitable[None]] | None = None) -> int:
         """Update the installation under a window, so every cluster sharing it stands down first.
 
         The advisory lock decides who runs the update: a node that does not get it has powered off nothing and simply
@@ -2205,6 +2342,10 @@ class NodeImpl(Node):
         implementation of "stand down", not two — and as a side effect the maintenance context inside ``update()``
         then finds nothing in service and restarts nothing, so the single-cluster path and this one compose instead of
         fighting over who brings the servers back.
+
+        :param on_start: called once the window is held and the shared installation is clear of running servers,
+            immediately before the installer starts. Both refusal paths return before it, so a caller using it to
+            report the start of an update never reports one that did not run.
         """
         protocol = ResourceWindowProtocol(self)
         scope = self.resources[resource_id]
@@ -2223,6 +2364,8 @@ class NodeImpl(Node):
                 self.log.error(f"- Not updating {resource_id}: {residue} server(s) are still up "
                                f"[{', '.join(still_up)}]. Stop them and the next run will proceed.")
                 return UPDATE_SERVERS_UP
+            if on_start is not None:
+                await on_start()
             return await self.update(warn_times=warn_times or [300, 120, 60], version=version, branch=branch)
         finally:
             # Released in this order on purpose: the window goes first, so followers can come back while this node
@@ -2239,9 +2382,17 @@ class NodeImpl(Node):
 
     @override
     async def dcs_update(self, *, branch: str | None = None, version: str | None = None,
-                         warn_times: list[int] = None, announce: bool | None = True):
+                         warn_times: list[int] = None, announce: bool | None = True,
+                         actor: str | None = None):
         from services.bot import BotService
         from services.servicebus import ServiceBus
+
+        # Every trigger — the autoupdate timer, a cron action, the website, /dcs update — ends up here, so the START
+        # row is written here and nowhere else. It is written from the point the installer is about to run, never
+        # earlier: a refused update must not claim it started.
+        async def started() -> None:
+            await send_audit(self, f"started an update to {update_target(branch, version)} of all DCS servers on "
+                                   f"node {self.name}.", actor=actor)
 
         # from here until the finally, an update owns this node — the federated and the plain path both pass through
         done = update_done_event(self)
@@ -2250,20 +2401,16 @@ class NodeImpl(Node):
             self.log.info('A new version of DCS World is available. Auto-updating ...')
             resource_id = self.resource_of_installation()
             if resource_id:
-                rc = await self.federated_update(resource_id, branch=branch, version=version, warn_times=warn_times)
+                rc = await self.federated_update(resource_id, branch=branch, version=version, warn_times=warn_times,
+                                                 on_start=started)
             else:
                 # no registered installation: nothing to coordinate, so the pre-federation behaviour is kept intact
+                await started()
                 rc = await self.update(warn_times=warn_times or [300, 120, 60], version=version, branch=branch)
             if rc == 0:
+                await send_audit(self, f"DCS World updated to version {version} on node {self.node.name}.",
+                                 actor=actor)
                 bus = ServiceRegistry.get(ServiceBus)
-                await bus.send_to_node({
-                    "command": "rpc",
-                    "service": BotService.__name__,
-                    "method": "audit",
-                    "params": {
-                        "message": f"DCS World updated to version {version} on node {self.node.name}."
-                    }
-                })
                 config = self.locals.get('DCS', {}).get('announce')
                 if config and announce:
                     embed = discord.Embed(
@@ -2308,6 +2455,9 @@ class NodeImpl(Node):
                     message = (f"DCS World could not be updated on node {self.name} due to an error ({rc}): "
                                f"{utils.get_win32_error_message(rc)}!")
                 self.log.error(message)
+                if rc not in (UPDATE_STOOD_BY, UPDATE_SERVERS_UP):
+                    # the update did run: its END row names whatever the updater answered
+                    await send_audit(self, message, actor=actor)
                 await ServiceRegistry.get(ServiceBus).send_to_node({
                     "command": "rpc",
                     "service": BotService.__name__,

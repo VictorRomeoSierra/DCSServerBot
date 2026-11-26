@@ -1049,7 +1049,7 @@ msgstr ""
 
 #: services/webservice/pages/actions.py:1047
 msgid "Send to"
-msgstr ""
+msgstr "发送至"
 
 #: services/webservice/pages/actions.py:1028
 msgid "Chat — a chat line in game, to the recipients you choose"
@@ -9946,6 +9946,10 @@ msgstr "出动架次"
 msgid "recorded takeoffs"
 msgstr "已记录的起飞"
 
+#: services/webservice/pages/site_player.py:257
+msgid "every flight that got airborne"
+msgstr "每一次升空的飞行"
+
 msgid "Sessions recorded"
 msgstr "已记录会话"
 
@@ -9975,9 +9979,6 @@ msgstr "名飞行员本周在线"
 
 msgid "Hours in the air"
 msgstr "飞行小时"
-
-msgid "The statistics database is not available yet, so this page shows no figures. It fills in as soon as the bot has connected."
-msgstr "统计数据库尚不可用，因此本页不显示任何数字。机器人连接后就会填充。"
 
 msgid "%(count)s vs. last week"
 msgstr "较上周 %(count)s"
@@ -10036,26 +10037,11 @@ msgstr "%(members)s 名成员"
 msgid "rating"
 msgstr "评分"
 
-msgid "The servers"
-msgstr "服务器"
-
-msgid "Server board"
-msgstr "服务器面板"
-
 msgid "%(up)s of %(total)s up"
 msgstr "%(up)s / %(total)s 在线"
 
-msgid "Flying"
-msgstr "在空中"
-
 msgid "Sorties"
 msgstr "架次"
-
-msgid "Up"
-msgstr "在线"
-
-msgid "Off"
-msgstr "离线"
 
 msgid "Public data."
 msgstr "公开数据。"
@@ -10084,9 +10070,6 @@ msgstr "空中目标"
 msgid "Airframe hours"
 msgstr "机型小时"
 
-msgid "Also known as"
-msgstr "又名"
-
 msgid "Back to the first page"
 msgstr "返回第一页"
 
@@ -10096,20 +10079,11 @@ msgstr "返回排行榜"
 msgid "Bars are scaled to this pilot's own flying, so the longest bar is the airframe they fly most."
 msgstr "条形按该飞行员自己的飞行时间缩放，最长的一条是他飞得最多的机型。"
 
-msgid "Discord link"
-msgstr "Discord 关联"
-
-msgid "Either the address is mistyped, or this pilot has no session on this site's servers. Search for a pilot by name instead."
-msgstr "要么地址输错了，要么该飞行员从未在本站服务器上飞行。请改用姓名搜索飞行员。"
-
 msgid "Find a pilot"
 msgstr "查找飞行员"
 
 msgid "Ground Targets"
 msgstr "地面目标"
-
-msgid "Is this you?"
-msgstr "这是你吗？"
 
 msgid "KD-Ratio"
 msgstr "击杀/死亡比"
@@ -10147,9 +10121,6 @@ msgstr "飞行员搜索"
 msgid "Pilots whose name contains “%(query)s”"
 msgstr "名字包含“%(query)s”的飞行员"
 
-msgid "Public profile."
-msgstr "公开资料。"
-
 msgid "Public record · no account needed"
 msgstr "公开记录 · 无需账号"
 
@@ -10165,20 +10136,8 @@ msgstr "排名 · %(metric)s"
 msgid "Sessions per server"
 msgstr "各服务器场次"
 
-msgid "The same Discord account has flown under more than one player ID. Each name opens that profile."
-msgstr "同一个 Discord 账号使用过多个玩家 ID。每个名字都会打开对应的资料页。"
-
 msgid "The three windows are the statistics engine's own month, quarter and year, offered as 30, 90 and 365 days."
 msgstr "三个时段是统计引擎自身的月、季度和年，分别以 30、90 和 365 天呈现。"
-
-msgid "This is what anybody sees for a pilot without signing in: name, squadron, playtime and the combat figures."
-msgstr "任何人无需登录就能看到这些：名字、中队、飞行时长和战斗数据。"
-
-msgid "This page holds no rows; the board ends earlier."
-msgstr "本页没有数据行；榜单在更早的页面结束。"
-
-msgid "This page holds no rows; the result ends earlier."
-msgstr "本页没有数据行；结果在更早的页面结束。"
 
 msgid "Type the first letters of a name in the search box above. The search matches the beginning of a pilot's name, not any part of it."
 msgstr "在上方搜索框中输入名字的前几个字母。搜索只匹配名字的开头，不匹配中间部分。"
@@ -10197,9 +10156,6 @@ msgstr "最近飞行 %(when)s"
 
 msgid "on this site's servers"
 msgstr "在本站服务器上"
-
-msgid "one Discord account, several player IDs"
-msgstr "一个 Discord 账号，多个玩家 ID"
 
 msgid "recorded"
 msgstr "已记录"
@@ -10243,17 +10199,8 @@ msgstr "已登录"
 msgid "Signed out"
 msgstr "已退出"
 
-msgid "The account you signed in with is linked to no player ID that has flown on this site's servers. Another site of this community may well have your record; this one does not."
-msgstr "你登录的账号没有关联任何在本站服务器上飞行过的玩家 ID。这个社区的其它站点也许有你的记录；本站没有。"
-
-msgid "The figures above are the same ones anybody reads on your public profile: name, playtime and the combat figures. No Discord ID, no IP address (not even its hash), no email, no ban or watch state, no moderation history."
-msgstr "上面的数字就是任何人在你的公开资料页上看到的数字：名字、飞行时长和战斗数字。没有 Discord ID，没有 IP 地址（连它的哈希也没有），没有邮箱，没有封禁或监视状态，没有管理历史。"
-
 msgid "The same sessions counted by the server they ran on. Only this site's servers appear."
 msgstr "同样的会话按它们所在的服务器统计。只显示本站的服务器。"
-
-msgid "This installation has no sign-in method enabled."
-msgstr "此安装没有启用任何登录方式。"
 
 msgid "This is you"
 msgstr "这就是你"
@@ -10269,9 +10216,6 @@ msgstr "你飞什么"
 
 msgid "Where you fly"
 msgstr "你在哪里飞"
-
-msgid "Where your hours went, airframe by airframe, as the statistics plugin recorded them per slot."
-msgstr "你的时长去了哪里，按机型逐一统计，正如统计插件按 slot 记录的那样。"
 
 msgid "these figures are yours, counted on this site's servers."
 msgstr "这些数字属于你，按本站服务器统计。"
@@ -10293,19 +10237,14 @@ msgstr "%(count)s 名飞行员"
 msgid "%(hours)s h"
 msgstr "%(hours)s 小时"
 
-#: services/webservice/templates/site_overview.html:194
-#, python-format
-msgid "%(sorties)s sorties"
-msgstr "%(sorties)s 架次"
-
 #: services/webservice/templates/site_overview.html:111
 #, python-format
 msgid "%(weeks)s weeks"
 msgstr "%(weeks)s 周"
 
-#: services/webservice/pages/site_overview.py:501
-msgid "Average sortie"
-msgstr "平均出击"
+#: services/webservice/pages/site_overview.py:511
+msgid "Average session"
+msgstr "平均会话"
 
 #: services/webservice/templates/site_overview.html:215
 msgid "Busiest day"
@@ -10320,10 +10259,6 @@ msgid "Every bar is one UTC hour: flight time is split across the hours each ses
 msgstr "每根柱子代表一个 UTC 小时：飞行时间按每次会话实际跨越的小时拆分。"
 
 #: services/webservice/templates/site_leaderboard.html:18
-msgid "Every pilot on these servers, with the numbers behind the rank. Pick a metric or sort any column."
-msgstr "这些服务器的所有飞行员，以及排名背后的数字。选择一个指标，或按任意列排序。"
-
-#: services/webservice/pages/site_overview.py:505
 msgid "Flew this week"
 msgstr "本周飞行"
 
@@ -10343,9 +10278,10 @@ msgstr "这些服务器上还没有人飞过任何机型。"
 msgid "No sortie has been recorded on these servers yet."
 msgstr "这些服务器上还没有记录任何架次。"
 
-#: services/webservice/templates/site_overview.html:143
-msgid "One bar per week of the same window, the current week drawn in the brighter fill."
-msgstr "同一时间范围内每周一根柱子，当前一周用更亮的填充。"
+#: services/webservice/templates/site_overview.html:146
+msgid "Every flight counts — a takeoff, or an air start where the event log records it. One bar per week of the same window, the current week drawn in the brighter fill."
+msgstr "每一次飞行都算——起飞，或在事件日志记录下的空中开始。同一时间窗每周一根柱子，当前周用更亮的填充。"
+
 
 #: services/webservice/templates/site_overview.html:76
 msgid "Our pilots' time in the air on these servers, from the first mission to today."
@@ -10423,9 +10359,6 @@ msgstr "按小时统计的飞行时长 · UTC"
 msgid "vs. the first week"
 msgstr "与第一周相比"
 
-msgid "%(count)s deaths"
-msgstr "被击落 %(count)s 次"
-
 msgid "%(count)s recorded"
 msgstr "已记录 %(count)s 次"
 
@@ -10459,11 +10392,8 @@ msgstr "如何作战"
 msgid "How they fly"
 msgstr "如何飞行"
 
-msgid "Last flights"
-msgstr "最近飞行"
-
-msgid "One rating per pilot, held by the competitive plugin. It has no server column, so it is the same value on every site."
-msgstr "每位飞行员一个评分，由竞技插件维护。它没有服务器列，因此在每个站点上都是同一数值。"
+msgid "Last sessions"
+msgstr "最近的会话"
 
 msgid "PvE community"
 msgstr "PvE 社区"
@@ -10486,8 +10416,8 @@ msgstr "PvP 战绩"
 msgid "Rates are of this pilot's own sorties; the bar is the rate, not a rank against other pilots."
 msgstr "百分比基于该飞行员自己的架次；条形表示比例，而不是与其他飞行员的排名。"
 
-msgid "Recent sorties"
-msgstr "近期架次"
+msgid "Recent sessions"
+msgstr "最近的会话"
 
 msgid "Targets hit"
 msgstr "命中目标"
@@ -11681,3 +11611,489 @@ msgstr ""
 #: services/webservice/pages/node_settings.py
 msgid "%(name)s is already being switched — wait for it to finish. Nothing was started."
 msgstr ""
+
+# ---------------------------------------------------------------- the public fleet pages
+msgid "%(count)s credential line(s) withheld"
+msgstr "%(count)s 行凭据已隐藏"
+
+msgid "%(count)s pilots in the air"
+msgstr "%(count)s 名飞行员在飞行"
+
+msgid "%(count)s servers · address, slots and clocks on the list"
+msgstr "%(count)s 台服务器 · 列表上有地址、槽位和时钟"
+
+msgid "A password is required to join. Its value is never shown on this site."
+msgstr "加入需要密码。本网站从不显示密码内容。"
+
+msgid "Blue slots"
+msgstr "蓝方槽位"
+
+msgid "Client limits"
+msgstr "客户端限制"
+
+msgid "Clouds"
+msgstr "云"
+
+msgid "Coalitions — seats are assigned by role"
+msgstr "阵营 — 席位按角色分配"
+
+msgid "Connection"
+msgstr "连接"
+
+msgid "DCS version"
+msgstr "DCS 版本"
+
+msgid "DCSServerBot"
+msgstr "DCSServerBot"
+
+msgid "Date / time in mission"
+msgstr "任务中的日期 / 时间"
+
+msgid "Every server this community runs — its state, its mission and who is in the air, and one page per server with the rest of what it reports."
+msgstr "这个社区运行的每一台服务器 — 它的状态、它的任务、谁在飞，以及每台服务器一个页面列出它报告的其余内容。"
+
+msgid "How to join"
+msgstr "如何加入"
+
+msgid "Last updated"
+msgstr "最后更新"
+
+msgid "Loading"
+msgstr "加载中"
+
+msgid "Locked"
+msgstr "已锁定"
+
+msgid "No address"
+msgstr "无地址"
+
+msgid "No client limit is in force."
+msgstr "没有生效的客户端限制。"
+
+msgid "No extension publishes anything for this server."
+msgstr "没有扩展为这台服务器发布任何内容。"
+
+msgid "No mission"
+msgstr "无任务"
+
+msgid "No slots — not in a mission"
+msgstr "无槽位 — 不在任务中"
+
+msgid "No trial clients"
+msgstr "不允许试用客户端"
+
+msgid "Not found"
+msgstr "未找到"
+
+msgid "One server"
+msgstr "一台服务器"
+
+msgid "Paused"
+msgstr "已暂停"
+
+msgid "Pure clients"
+msgstr "纯净客户端"
+
+msgid "Pure models"
+msgstr "纯净模型"
+
+msgid "Pure scripts"
+msgstr "纯净脚本"
+
+msgid "Pure textures"
+msgstr "纯净贴图"
+
+msgid "QNH"
+msgstr "QNH"
+
+msgid "Red slots"
+msgstr "红方槽位"
+
+msgid "Restart in"
+msgstr "距离重启"
+
+msgid "Running"
+msgstr "运行中"
+
+msgid "Stopped"
+msgstr "已停止"
+
+msgid "That server was not found on this site."
+msgstr "在本网站上找不到那台服务器。"
+
+msgid "The fleet"
+msgstr "服务器群"
+
+msgid "The live read has not answered yet; this page will show it once it has."
+msgstr "实时读取尚未返回；返回后本页面就会显示。"
+
+msgid "The mission reports no weather."
+msgstr "任务没有报告天气。"
+
+msgid "The server did not answer the live read, so there is no live report right now."
+msgstr "服务器没有回应实时读取，所以现在没有实时报告。"
+
+msgid "The server is not running, so there is no live report to read."
+msgstr "服务器未运行，所以没有可读取的实时报告。"
+
+msgid "The statistics database is not available yet, so this page shows no figures."
+msgstr "统计数据库尚不可用，所以本页面不显示数字。"
+
+msgid "Unregistered"
+msgstr "未注册"
+
+msgid "What is loaded"
+msgstr "已加载的内容"
+
+msgid "What it runs on"
+msgstr "运行环境"
+
+msgid "What the mission is flying in"
+msgstr "任务天气"
+
+msgid "What the server enforces"
+msgstr "服务器强制执行的内容"
+
+msgid "What this server reports right now: its mission, its weather, the limits it enforces and when it restarts."
+msgstr "这台服务器现在报告的内容：它的任务、天气、强制执行的限制以及何时重启。"
+
+msgid "address"
+msgstr "地址"
+
+msgid "cached live read · 300 s"
+msgstr "缓存实时读取 · 300 秒"
+
+msgid "flying now"
+msgstr "正在飞行"
+
+msgid "in slots"
+msgstr "在槽位中"
+
+msgid "no map"
+msgstr "无地图"
+
+msgid "servers"
+msgstr "台服务器"
+
+msgid "the switches in force"
+msgstr "生效的开关"
+
+#: services/webservice/pages/site_config.py:326
+msgid "Server passwords"
+msgstr "服务器密码"
+
+#: services/webservice/pages/site_config.py:328
+msgid "Each server's join password is printed on this site only when its own switch is on. The Discord status embed keeps its own password setting; this one affects the public site only."
+msgstr "只有当服务器自己的开关打开时，其加入密码才会显示在此站点上。Discord 状态嵌入保留自己的密码设置；此项仅影响公共站点。"
+
+#: services/webservice/pages/site_config.py:330
+msgid "Shown"
+msgstr "已显示"
+
+#: services/webservice/pages/site_config.py:331
+msgid "Hidden"
+msgstr "已隐藏"
+
+#: services/webservice/pages/site_config.py:332
+msgid "no password"
+msgstr "无密码"
+
+#: services/webservice/pages/site_config.py:333
+msgid "Save passwords"
+msgstr "保存密码"
+
+#: services/webservice/pages/site_config.py:335
+msgid "No server belongs to this site yet: a server joins a site by naming its role in servers.yaml, and none names this one."
+msgstr "还没有服务器属于此站点：服务器通过在 servers.yaml 中声明其角色来加入站点，而没有任何服务器声明此站点。"
+
+#: services/webservice/pages/site_config.py:338
+msgid "Public site only. The Discord embed keeps its own password setting and is not affected by this switch."
+msgstr "仅限公共站点。Discord 嵌入保留自己的密码设置，不受此开关影响。"
+
+#: services/webservice/pages/site_config.py:340
+msgid "Saved %(count)s password switch(es)."
+msgstr "已保存 %(count)s 个密码开关。"
+
+#: services/webservice/pages/site_config.py:341
+msgid "No password switch changed."
+msgstr "没有密码开关发生变化。"
+
+#: services/webservice/pages/site_config.py:342
+msgid "The password switches could not be saved."
+msgstr "无法保存密码开关。"
+
+#: services/webservice/pages/site_config.py:343
+msgid "A join password is set"
+msgstr "已设置加入密码"
+
+#: services/webservice/templates/site_config.html:633
+msgid "Also drawn in %(site)s — one value, the same state there."
+msgstr "也在 %(site)s 中显示——同一个值，那里是同一状态。"
+
+#: services/webservice/templates/site_server.html:58
+msgid "A password is required to join. This server publishes its value on the public site."
+msgstr "加入需要密码。此服务器在公共站点上公布其值。"
+
+#: services/webservice/pages/access.py:203
+msgid "decide whether a server prints its join password on the public site"
+msgstr "决定服务器是否在公共站点上显示其加入密码"
+
+#: services/webservice/pages/site_servers.py:295
+msgid "runs"
+msgstr "运行"
+
+#: services/webservice/pages/site_servers.py:296
+msgid "shuts down with no players"
+msgstr "无玩家时关闭"
+
+#: services/webservice/pages/site_servers.py:304
+msgid "The weekly schedule could not be read."
+msgstr "无法读取每周时间表。"
+
+#: services/webservice/pages/site_servers.py:323
+msgid "The week: %(days)s."
+msgstr "本周：%(days)s。"
+
+#: services/webservice/templates/site_server.html:116
+msgid "The weekly schedule"
+msgstr "每周时间表"
+
+#: services/webservice/templates/server_detail.html
+msgid "Game chat"
+msgstr "游戏聊天"
+
+#: services/webservice/templates/server_detail.html
+msgid "Search sender"
+msgstr "搜索发送者"
+
+#: services/webservice/templates/server_detail.html
+msgid "Search text"
+msgstr "搜索文本"
+
+#: services/webservice/templates/server_detail.html
+msgid "Sender…"
+msgstr "发送者…"
+
+#: services/webservice/templates/server_detail.html
+msgid "Text…"
+msgstr "文本…"
+
+#: services/webservice/templates/server_detail.html
+msgid "Send"
+msgstr "发送"
+
+#: services/webservice/pages/server_detail.py
+msgid "Red only"
+msgstr "仅红方"
+
+#: services/webservice/pages/server_detail.py
+msgid "Blue only"
+msgstr "仅蓝方"
+
+#: services/webservice/pages/server_detail.py
+msgid "{shown} of {total} lines"
+msgstr "共 {total} 行，显示 {shown} 行"
+
+#: services/webservice/pages/server_detail.py
+msgid "No chat lines yet — the tab fills as players talk on this server."
+msgstr "还没有聊天消息——玩家在这个服务器上说话时，此标签页会逐渐填充。"
+
+#: services/webservice/i18n.py
+msgid "— the bot restarted; the chat history starts again —"
+msgstr "——机器人已重启；聊天记录重新开始——"
+
+#: services/webservice/pages/server_detail.py
+msgid "No lines match this search."
+msgstr "没有符合此搜索的行。"
+
+#: services/webservice/pages/server_detail.py
+msgid "The Chat tab is only offered while the mission plugin is active for this server."
+msgstr "只有在此服务器上启用了任务插件时，才会提供聊天标签页。"
+
+#: services/webservice/pages/server_detail.py
+msgid "The server is not running — there is nobody to send to. Start it from the Overview tab."
+msgstr "服务器未运行 — 没有可以发送的对象。请从概览标签页启动它。"
+
+#: services/webservice/pages/server_detail.py
+msgid "Coloured by who can read it: everyone, Red only, Blue only — players can only type to everyone, so your side lines are whispers."
+msgstr "颜色表示谁能读到：所有人、仅红方、仅蓝方 — 玩家只能对所有人说话，所以你的阵营消息是私语。"
+
+#: services/webservice/pages/server_detail.py
+msgid "Type a line to the players on this server…  (Enter sends, Shift+Enter breaks the line)"
+msgstr "给此服务器上的玩家写一句话…（回车发送，Shift+回车换行）"
+
+#: services/webservice/pages/site_overview.py:505
+msgid "Every pilot on these servers, with the numbers behind the rank. Pick a figure to rank by, or sort the table."
+msgstr "这些服务器上的每位飞行员，以及名次背后的数字。选择一项指标排序，或对表格排序。"
+
+msgid "Statistics are not available yet. They appear as soon as the servers report in."
+msgstr "统计尚不可用。服务器一上报就会显示。"
+
+msgid "running"
+msgstr "进行中"
+
+msgid "%(count)s campaigns"
+msgstr "%(count)s 场战役"
+
+msgid "Badge"
+msgstr "徽章"
+
+msgid "Campaign"
+msgstr "战役"
+
+msgid "Campaigns"
+msgstr "战役"
+
+msgid "Credits"
+msgstr "积分"
+
+msgid "Credits and badges"
+msgstr "积分和徽章"
+
+msgid "Either the address is mistyped, or this pilot has not flown on these servers. Search for a pilot by name instead."
+msgstr "要么地址输错了，要么这位飞行员没有在这些服务器上飞过。请改为按姓名搜索飞行员。"
+
+msgid "If you want to see your own statistics with more details, make sure to link your account and sign in with Discord."
+msgstr "如果你想更详细地查看自己的统计，请关联账户并使用 Discord 登录。"
+
+msgid "Rates are of your own sorties; the bar is the rate, not a rank against other pilots."
+msgstr "比例为占你自己架次的比例；条形显示的是比例，不是与其他飞行员的排名。"
+
+msgid "The credits you earned and the badge you were awarded in the campaigns run on this site's servers."
+msgstr "你在本站服务器上的战役中获得的积分和徽章。"
+
+msgid "The line is your own history. Every pilot has one rating, and it is the same on every site of this community."
+msgstr "这条线是你自己的历史。每位飞行员只有一个评分，在本社区的每个站点上都相同。"
+
+msgid "This page is empty — the board ends on an earlier page."
+msgstr "此页为空——排行榜在更早的页面结束。"
+
+msgid "This page is empty — the list ends on an earlier page."
+msgstr "此页为空——列表在更早的页面结束。"
+
+msgid "Your own statistics"
+msgstr "你的统计"
+
+msgid "Your public profile shows the name, the playtime and the combat figures — the same numbers as above, without the discipline, the recent sorties and the rating history."
+msgstr "你的公开资料显示姓名、游戏时长和战斗数据——与上面相同的数字，但不含飞行纪律、最近的架次和评分历史。"
+
+msgid "Your Discord account is not connected to any pilot who has flown here. Another site of this community may have your record; this one does not."
+msgstr "你的 Discord 账户未关联任何在此飞行过的飞行员。本社区的其他站点可能有你的记录；本站没有。"
+
+msgid "Signing in is not available on this site."
+msgstr "本站不提供登录。"
+
+msgid "Where your hours went, airframe by airframe."
+msgstr "你的时间花在哪里，按机型分。"
+
+msgid "How you fly"
+msgstr "你的飞行方式"
+
+msgid "Every pilot has one rating, and it is the same on every site of this community."
+msgstr "每位飞行员只有一个评分，在本社区的每个站点上都相同。"
+
+msgid "Your progress"
+msgstr "你的进步"
+
+msgid "Returned"
+msgstr "返航"
+
+msgid "Lost"
+msgstr "损失"
+
+msgid "flown in this period"
+msgstr "本期内起飞"
+
+msgid "ended otherwise"
+msgstr "以其他方式结束"
+
+
+msgid "{count} kills"
+msgstr "{count} 次击杀"
+
+#: services/webservice/templates/site_me.html:147
+msgid "A sortie is one flight: it counts from the moment the aircraft is airborne, whether it took off or started in the air, and it ends however it ends — returned, lost, or left unfinished. A week without a flight is drawn at zero."
+msgstr "一个架次就是一次飞行：从飞机升空那一刻起计算——无论是起飞还是在空中开始——并按它的结局结束：返航、损失或中途离开。没有飞行的周画作零。"
+
+msgid "No flight is recorded in this period."
+msgstr "本期没有任何飞行记录。"
+
+msgid "No sortie was lost in this period, so there is no ratio to draw."
+msgstr "本期没有损失任何架次，因此没有比值可画。"
+
+msgid "kills per lost sortie"
+msgstr "每损失架次的击杀"
+
+msgid "per month"
+msgstr "每月"
+
+msgid "per week"
+msgstr "每周"
+
+msgid "{count} returned"
+msgstr "返航 {count} 次"
+
+#: services/webservice/templates/site_me.html:152
+msgid "Your standing"
+msgstr "你的排名"
+
+#: services/webservice/templates/site_me.html:153
+msgid "not ranked yet"
+msgstr "尚未排名"
+
+#: services/webservice/templates/site_me.html:153
+msgid "%(place)s of %(size)s pilots"
+msgstr "%(size)s 名飞行员中的 %(place)s"
+
+#: services/webservice/pages/site_me.py:258
+msgid "You are in the top 10."
+msgstr "你在前十名。"
+
+#: services/webservice/pages/site_me.py:260
+msgid "You are in the best quartile."
+msgstr "你在最好的四分之一。"
+
+#: services/webservice/pages/site_me.py:262
+msgid "You are in the better half."
+msgstr "你在较好的一半。"
+
+#: services/webservice/pages/site_me.py:311
+msgid "Next step: place {target}."
+msgstr "下一步：第 {target} 名。"
+
+#: services/webservice/pages/site_me.py:300
+msgid "Flights needed: {count} of {floor}."
+msgstr "还需飞行：{count} / {floor}。"
+
+#: services/webservice/templates/site_me.html:98
+msgid "Report"
+msgstr "报告"
+
+#: services/webservice/templates/site_me.html:99
+msgid "Download the AAR (PDF)"
+msgstr "下载 AAR（PDF）"
+
+#: services/webservice/pages/site_me.py:404
+msgid "The report is not available yet."
+msgstr "报告尚不可用。"
+
+#: services/webservice/pages/site_me.py:406
+msgid "No record on these servers."
+msgstr "这些服务器上没有记录。"
+
+#: services/webservice/templates/_table.html
+msgid "Search bans"
+msgstr "搜索封禁"
+
+#: services/webservice/templates/_table.html
+msgid "name, UCID or reason, e.g. Viper-1 or cheating"
+msgstr "名称、UCID 或原因，例如 Viper-1 或作弊"
+
+#: services/webservice/templates/_table.html
+#, python-format
+msgid "Filter: name, UCID or reason contains %(query)s · %(filtered)s of %(total)s bans"
+msgstr "过滤：名称、UCID 或原因包含 %(query)s · %(total)s 条封禁中有 %(filtered)s 条"
+
+#: services/webservice/readmodels/bans.py
+msgid "No ban matches that search."
+msgstr "没有封禁符合该搜索。"

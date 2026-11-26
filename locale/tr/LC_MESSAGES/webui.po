@@ -12016,19 +12016,14 @@ msgstr "%(count)s pilot"
 msgid "%(hours)s h"
 msgstr "%(hours)s sa"
 
-#: services/webservice/templates/site_overview.html:194
-#, python-format
-msgid "%(sorties)s sorties"
-msgstr "%(sorties)s sorti"
-
 #: services/webservice/templates/site_overview.html:111
 #, python-format
 msgid "%(weeks)s weeks"
 msgstr "%(weeks)s hafta"
 
-#: services/webservice/pages/site_overview.py:501
-msgid "Average sortie"
-msgstr "Ortalama sorti"
+#: services/webservice/pages/site_overview.py:511
+msgid "Average session"
+msgstr "Ortalama oturum"
 
 #: services/webservice/templates/site_overview.html:215
 msgid "Busiest day"
@@ -12043,10 +12038,6 @@ msgid "Every bar is one UTC hour: flight time is split across the hours each ses
 msgstr "Her çubuk bir UTC saatidir: uçuş süresi, her oturumun gerçekte kapsadığı saatlere bölünür."
 
 #: services/webservice/templates/site_leaderboard.html:18
-msgid "Every pilot on these servers, with the numbers behind the rank. Pick a metric or sort any column."
-msgstr "Bu sunuculardaki tüm pilotlar, sıralamanın arkasındaki sayılarla. Bir ölçüt seçin ya da herhangi bir sütunu sıralayın."
-
-#: services/webservice/pages/site_overview.py:505
 msgid "Flew this week"
 msgstr "Bu hafta uçtu"
 
@@ -12066,9 +12057,10 @@ msgstr "Bu sunucularda henüz hiçbir uçakla uçulmadı."
 msgid "No sortie has been recorded on these servers yet."
 msgstr "Bu sunucularda henüz hiçbir sorti kaydedilmedi."
 
-#: services/webservice/templates/site_overview.html:143
-msgid "One bar per week of the same window, the current week drawn in the brighter fill."
-msgstr "Aynı dönemin her haftası için bir çubuk, içinde bulunulan hafta daha açık dolguyla."
+#: services/webservice/templates/site_overview.html:146
+msgid "Every flight counts — a takeoff, or an air start where the event log records it. One bar per week of the same window, the current week drawn in the brighter fill."
+msgstr "Her uçuş sayılır — kalkış ya da olay günlüğünün kaydettiği havada başlangıç. Aynı pencerenin her haftası için bir çubuk, geçerli hafta daha parlak dolguda."
+
 
 #: services/webservice/templates/site_overview.html:76
 msgid "Our pilots' time in the air on these servers, from the first mission to today."
@@ -12209,6 +12201,10 @@ msgstr "Uçulan sortiler"
 msgid "recorded takeoffs"
 msgstr "kaydedilen kalkışlar"
 
+#: services/webservice/pages/site_player.py:257
+msgid "every flight that got airborne"
+msgstr "havalanan her uçuş"
+
 msgid "Sessions recorded"
 msgstr "Kaydedilen oturumlar"
 
@@ -12238,9 +12234,6 @@ msgstr "pilot bu hafta"
 
 msgid "Hours in the air"
 msgstr "Havada geçen saat"
-
-msgid "The statistics database is not available yet, so this page shows no figures. It fills in as soon as the bot has connected."
-msgstr "İstatistik veritabanı henüz kullanılamıyor, bu yüzden sayfa hiçbir sayı göstermiyor. Bot bağlanır bağlanmaz dolar."
 
 msgid "%(count)s vs. last week"
 msgstr "%(count)s geçen haftaya göre"
@@ -12299,26 +12292,11 @@ msgstr "%(members)s üye"
 msgid "rating"
 msgstr "derecelendirme"
 
-msgid "The servers"
-msgstr "Sunucular"
-
-msgid "Server board"
-msgstr "Sunucu panosu"
-
 msgid "%(up)s of %(total)s up"
 msgstr "%(up)s / %(total)s açık"
 
-msgid "Flying"
-msgstr "Havada"
-
 msgid "Sorties"
 msgstr "Sorti"
-
-msgid "Up"
-msgstr "Açık"
-
-msgid "Off"
-msgstr "Kapalı"
 
 msgid "Public data."
 msgstr "Herkese açık veri."
@@ -12347,9 +12325,6 @@ msgstr "Hava hedefleri"
 msgid "Airframe hours"
 msgstr "Hava aracı saatleri"
 
-msgid "Also known as"
-msgstr "Diğer adları"
-
 msgid "Back to the first page"
 msgstr "İlk sayfaya dön"
 
@@ -12359,20 +12334,11 @@ msgstr "Sıralamaya dön"
 msgid "Bars are scaled to this pilot's own flying, so the longest bar is the airframe they fly most."
 msgstr "Çubuklar bu pilotun uçuş süresine göre ölçeklenir; en uzun çubuk en çok uçtuğu hava aracıdır."
 
-msgid "Discord link"
-msgstr "Discord bağlantısı"
-
-msgid "Either the address is mistyped, or this pilot has no session on this site's servers. Search for a pilot by name instead."
-msgstr "Ya adres yanlış yazıldı ya da bu pilotun bu sitenin sunucularında hiç oturumu yok. Bunun yerine adla pilot arayın."
-
 msgid "Find a pilot"
 msgstr "Pilot bul"
 
 msgid "Ground Targets"
 msgstr "Kara hedefleri"
-
-msgid "Is this you?"
-msgstr "Bu siz misiniz?"
 
 msgid "KD-Ratio"
 msgstr "K/D oranı"
@@ -12410,9 +12376,6 @@ msgstr "Pilot arama"
 msgid "Pilots whose name contains “%(query)s”"
 msgstr "Adı “%(query)s” içeren pilotlar"
 
-msgid "Public profile."
-msgstr "Herkese açık profil."
-
 msgid "Public record · no account needed"
 msgstr "Herkese açık kayıt · hesap gerekmez"
 
@@ -12428,20 +12391,8 @@ msgstr "Sıralama · %(metric)s"
 msgid "Sessions per server"
 msgstr "Sunucu başına oturum"
 
-msgid "The same Discord account has flown under more than one player ID. Each name opens that profile."
-msgstr "Aynı Discord hesabı birden fazla oyuncu kimliğiyle uçmuş. Her ad ilgili profili açar."
-
 msgid "The three windows are the statistics engine's own month, quarter and year, offered as 30, 90 and 365 days."
 msgstr "Üç dönem, istatistik motorunun kendi ay, çeyrek ve yılıdır; 30, 90 ve 365 gün olarak sunulur."
-
-msgid "This is what anybody sees for a pilot without signing in: name, squadron, playtime and the combat figures."
-msgstr "Bir pilot için giriş yapmadan herkesin gördüğü şey budur: ad, filo, uçuş süresi ve muharebe verileri."
-
-msgid "This page holds no rows; the board ends earlier."
-msgstr "Bu sayfada satır yok; tablo daha önce bitiyor."
-
-msgid "This page holds no rows; the result ends earlier."
-msgstr "Bu sayfada satır yok; sonuç daha önce bitiyor."
 
 msgid "Type the first letters of a name in the search box above. The search matches the beginning of a pilot's name, not any part of it."
 msgstr "Yukarıdaki arama kutusuna bir adın ilk harflerini yazın. Arama, adın herhangi bir yerini değil başlangıcını eşler."
@@ -12460,9 +12411,6 @@ msgstr "son uçuş %(when)s"
 
 msgid "on this site's servers"
 msgstr "bu sitenin sunucularında"
-
-msgid "one Discord account, several player IDs"
-msgstr "tek Discord hesabı, birden fazla oyuncu kimliği"
 
 msgid "recorded"
 msgstr "kayıtlı"
@@ -12506,17 +12454,8 @@ msgstr "Giriş yapıldı"
 msgid "Signed out"
 msgstr "Çıkış yapıldı"
 
-msgid "The account you signed in with is linked to no player ID that has flown on this site's servers. Another site of this community may well have your record; this one does not."
-msgstr "Giriş yaptığınız hesap, bu sitenin sunucularında uçmuş hiçbir oyuncu kimliğine bağlı değil. Bu topluluğun başka bir sitesinde kaydınız olabilir; burada yok."
-
-msgid "The figures above are the same ones anybody reads on your public profile: name, playtime and the combat figures. No Discord ID, no IP address (not even its hash), no email, no ban or watch state, no moderation history."
-msgstr "Yukarıdaki sayılar herkesin herkese açık profilinizde okuduğu sayılardır: ad, uçuş süresi ve muharebe sayıları. Discord kimliği yok, IP adresi (hash'i bile) yok, e-posta yok, ban veya izleme durumu yok, moderasyon geçmişi yok."
-
 msgid "The same sessions counted by the server they ran on. Only this site's servers appear."
 msgstr "Aynı oturumlar, üzerinde geçtikleri sunucuya göre sayılmış. Yalnızca bu sitenin sunucuları görünür."
-
-msgid "This installation has no sign-in method enabled."
-msgstr "Bu kurulumda hiçbir giriş yöntemi etkin değil."
 
 msgid "This is you"
 msgstr "Bu sizsiniz"
@@ -12533,17 +12472,11 @@ msgstr "Ne uçuyorsunuz"
 msgid "Where you fly"
 msgstr "Nerede uçuyorsunuz"
 
-msgid "Where your hours went, airframe by airframe, as the statistics plugin recorded them per slot."
-msgstr "Saatlerinizin nereye gittiği, modül modül, istatistik eklentisinin her slot için kaydettiği gibi."
-
 msgid "these figures are yours, counted on this site's servers."
 msgstr "bu sayılar sizin, bu sitenin sunucularında sayıldı."
 
 msgid "this account has no record on this site's servers."
 msgstr "bu hesabın bu sitenin sunucularında kaydı yok."
-
-msgid "%(count)s deaths"
-msgstr "%(count)s kayıp"
 
 msgid "%(count)s recorded"
 msgstr "%(count)s kayıtlı"
@@ -12578,11 +12511,8 @@ msgstr "Nasıl savaşıyorlar"
 msgid "How they fly"
 msgstr "Nasıl uçuyorlar"
 
-msgid "Last flights"
-msgstr "Son uçuşlar"
-
-msgid "One rating per pilot, held by the competitive plugin. It has no server column, so it is the same value on every site."
-msgstr "Pilot başına tek derecelendirme, rekabet eklentisi tarafından tutulur. Sunucu sütunu yoktur, bu yüzden her sitede aynı değerdir."
+msgid "Last sessions"
+msgstr "Son oturumlar"
 
 msgid "PvE community"
 msgstr "PvE topluluğu"
@@ -12605,8 +12535,8 @@ msgstr "PvP karnesi"
 msgid "Rates are of this pilot's own sorties; the bar is the rate, not a rank against other pilots."
 msgstr "Oranlar bu pilotun kendi sortilerine göredir; çubuk oranı gösterir, diğer pilotlara karşı bir sıralamayı değil."
 
-msgid "Recent sorties"
-msgstr "Son sortiler"
+msgid "Recent sessions"
+msgstr "Son oturumlar"
 
 msgid "Targets hit"
 msgstr "Vurulan hedefler"
@@ -13843,3 +13773,489 @@ msgstr ""
 #: services/webservice/pages/node_settings.py
 msgid "%(name)s is already being switched — wait for it to finish. Nothing was started."
 msgstr ""
+
+# ---------------------------------------------------------------- the public fleet pages
+msgid "%(count)s credential line(s) withheld"
+msgstr "%(count)s kimlik satırı gizlendi"
+
+msgid "%(count)s pilots in the air"
+msgstr "%(count)s pilot havada"
+
+msgid "%(count)s servers · address, slots and clocks on the list"
+msgstr "%(count)s sunucu · listede adres, slotlar ve saatler"
+
+msgid "A password is required to join. Its value is never shown on this site."
+msgstr "Katılmak için parola gerekli. Değeri bu sitede hiçbir zaman gösterilmez."
+
+msgid "Blue slots"
+msgstr "Mavi slotlar"
+
+msgid "Client limits"
+msgstr "İstemci sınırları"
+
+msgid "Clouds"
+msgstr "Bulutlar"
+
+msgid "Coalitions — seats are assigned by role"
+msgstr "Koalisyonlar — koltuklar role göre atanır"
+
+msgid "Connection"
+msgstr "Bağlantı"
+
+msgid "DCS version"
+msgstr "DCS sürümü"
+
+msgid "DCSServerBot"
+msgstr "DCSServerBot"
+
+msgid "Date / time in mission"
+msgstr "Görevdeki tarih / saat"
+
+msgid "Every server this community runs — its state, its mission and who is in the air, and one page per server with the rest of what it reports."
+msgstr "Bu topluluğun çalıştırdığı her sunucu — durumu, görevi ve kim havada, ve her sunucu için bildirdiği geri kalanı gösteren bir sayfa."
+
+msgid "How to join"
+msgstr "Nasıl katılınır"
+
+msgid "Last updated"
+msgstr "Son güncelleme"
+
+msgid "Loading"
+msgstr "Yükleniyor"
+
+msgid "Locked"
+msgstr "Kilitli"
+
+msgid "No address"
+msgstr "Adres yok"
+
+msgid "No client limit is in force."
+msgstr "Yürürlükte istemci sınırı yok."
+
+msgid "No extension publishes anything for this server."
+msgstr "Hiçbir eklenti bu sunucu için bir şey yayınlamıyor."
+
+msgid "No mission"
+msgstr "Görev yok"
+
+msgid "No slots — not in a mission"
+msgstr "Slot yok — görevde değil"
+
+msgid "No trial clients"
+msgstr "Deneme istemcisi yok"
+
+msgid "Not found"
+msgstr "Bulunamadı"
+
+msgid "One server"
+msgstr "Bir sunucu"
+
+msgid "Paused"
+msgstr "Duraklatıldı"
+
+msgid "Pure clients"
+msgstr "Saf istemciler"
+
+msgid "Pure models"
+msgstr "Saf modeller"
+
+msgid "Pure scripts"
+msgstr "Saf betikler"
+
+msgid "Pure textures"
+msgstr "Saf dokular"
+
+msgid "QNH"
+msgstr "QNH"
+
+msgid "Red slots"
+msgstr "Kırmızı slotlar"
+
+msgid "Restart in"
+msgstr "Yeniden başlatmaya"
+
+msgid "Running"
+msgstr "Çalışıyor"
+
+msgid "Stopped"
+msgstr "Durduruldu"
+
+msgid "That server was not found on this site."
+msgstr "O sunucu bu sitede bulunamadı."
+
+msgid "The fleet"
+msgstr "Filo"
+
+msgid "The live read has not answered yet; this page will show it once it has."
+msgstr "Canlı okuma henüz yanıt vermedi; yanıt verince bu sayfa gösterecek."
+
+msgid "The mission reports no weather."
+msgstr "Görev hava durumu bildirmiyor."
+
+msgid "The server did not answer the live read, so there is no live report right now."
+msgstr "Sunucu canlı okumaya yanıt vermedi, bu yüzden şu anda canlı rapor yok."
+
+msgid "The server is not running, so there is no live report to read."
+msgstr "Sunucu çalışmıyor, bu yüzden okunacak canlı rapor yok."
+
+msgid "The statistics database is not available yet, so this page shows no figures."
+msgstr "İstatistik veritabanı henüz kullanılamıyor, bu yüzden bu sayfa rakam göstermiyor."
+
+msgid "Unregistered"
+msgstr "Kayıtlı değil"
+
+msgid "What is loaded"
+msgstr "Yüklü olanlar"
+
+msgid "What it runs on"
+msgstr "Üzerinde çalıştığı"
+
+msgid "What the mission is flying in"
+msgstr "Görevin hava durumu"
+
+msgid "What the server enforces"
+msgstr "Sunucunun zorladığı"
+
+msgid "What this server reports right now: its mission, its weather, the limits it enforces and when it restarts."
+msgstr "Bu sunucunun şu anda bildirdiği: görevi, havası, zorladığı sınırlar ve ne zaman yeniden başlayacağı."
+
+msgid "address"
+msgstr "adres"
+
+msgid "cached live read · 300 s"
+msgstr "önbellekteki canlı okuma · 300 s"
+
+msgid "flying now"
+msgstr "şu anda uçan"
+
+msgid "in slots"
+msgstr "slotlarda"
+
+msgid "no map"
+msgstr "harita yok"
+
+msgid "servers"
+msgstr "sunucu"
+
+msgid "the switches in force"
+msgstr "yürürlükteki anahtarlar"
+
+#: services/webservice/pages/site_config.py:326
+msgid "Server passwords"
+msgstr "Sunucu parolaları"
+
+#: services/webservice/pages/site_config.py:328
+msgid "Each server's join password is printed on this site only when its own switch is on. The Discord status embed keeps its own password setting; this one affects the public site only."
+msgstr "Her sunucunun katılım parolası, yalnızca kendi anahtarı açıkken bu sitede yazdırılır. Discord durum embed'i kendi parola ayarını korur; bu ayar yalnızca genel siteyi etkiler."
+
+#: services/webservice/pages/site_config.py:330
+msgid "Shown"
+msgstr "Gösteriliyor"
+
+#: services/webservice/pages/site_config.py:331
+msgid "Hidden"
+msgstr "Gizli"
+
+#: services/webservice/pages/site_config.py:332
+msgid "no password"
+msgstr "parola yok"
+
+#: services/webservice/pages/site_config.py:333
+msgid "Save passwords"
+msgstr "Parolaları kaydet"
+
+#: services/webservice/pages/site_config.py:335
+msgid "No server belongs to this site yet: a server joins a site by naming its role in servers.yaml, and none names this one."
+msgstr "Bu siteye henüz hiçbir sunucu ait değil: bir sunucu servers.yaml içinde rolünü belirterek bir siteye katılır ve hiçbiri bu siteyi belirtmiyor."
+
+#: services/webservice/pages/site_config.py:338
+msgid "Public site only. The Discord embed keeps its own password setting and is not affected by this switch."
+msgstr "Yalnızca genel site. Discord embed'i kendi parola ayarını korur ve bu anahtardan etkilenmez."
+
+#: services/webservice/pages/site_config.py:340
+msgid "Saved %(count)s password switch(es)."
+msgstr "%(count)s parola anahtarı kaydedildi."
+
+#: services/webservice/pages/site_config.py:341
+msgid "No password switch changed."
+msgstr "Hiçbir parola anahtarı değişmedi."
+
+#: services/webservice/pages/site_config.py:342
+msgid "The password switches could not be saved."
+msgstr "Parola anahtarları kaydedilemedi."
+
+#: services/webservice/pages/site_config.py:343
+msgid "A join password is set"
+msgstr "Katılım parolası ayarlı"
+
+#: services/webservice/templates/site_config.html:633
+msgid "Also drawn in %(site)s — one value, the same state there."
+msgstr "Ayrıca %(site)s içinde gösterilir — tek değer, orada aynı durum."
+
+#: services/webservice/templates/site_server.html:58
+msgid "A password is required to join. This server publishes its value on the public site."
+msgstr "Katılmak için parola gerekli. Bu sunucu değerini genel sitede yayınlıyor."
+
+#: services/webservice/pages/access.py:203
+msgid "decide whether a server prints its join password on the public site"
+msgstr "bir sunucunun katılım parolasını genel sitede yazdırıp yazdırmayacağına karar vermek"
+
+#: services/webservice/pages/site_servers.py:295
+msgid "runs"
+msgstr "çalışır"
+
+#: services/webservice/pages/site_servers.py:296
+msgid "shuts down with no players"
+msgstr "oyuncu yokken kapanır"
+
+#: services/webservice/pages/site_servers.py:304
+msgid "The weekly schedule could not be read."
+msgstr "Haftalık program okunamadı."
+
+#: services/webservice/pages/site_servers.py:323
+msgid "The week: %(days)s."
+msgstr "Hafta: %(days)s."
+
+#: services/webservice/templates/site_server.html:116
+msgid "The weekly schedule"
+msgstr "Haftalık program"
+
+#: services/webservice/templates/server_detail.html
+msgid "Game chat"
+msgstr "Oyun sohbeti"
+
+#: services/webservice/templates/server_detail.html
+msgid "Search sender"
+msgstr "Göndereni ara"
+
+#: services/webservice/templates/server_detail.html
+msgid "Search text"
+msgstr "Metni ara"
+
+#: services/webservice/templates/server_detail.html
+msgid "Sender…"
+msgstr "Gönderen…"
+
+#: services/webservice/templates/server_detail.html
+msgid "Text…"
+msgstr "Metin…"
+
+#: services/webservice/templates/server_detail.html
+msgid "Send"
+msgstr "Gönder"
+
+#: services/webservice/pages/server_detail.py
+msgid "Red only"
+msgstr "Yalnızca kırmızı"
+
+#: services/webservice/pages/server_detail.py
+msgid "Blue only"
+msgstr "Yalnızca mavi"
+
+#: services/webservice/pages/server_detail.py
+msgid "{shown} of {total} lines"
+msgstr "{total} satırın {shown} tanesi"
+
+#: services/webservice/pages/server_detail.py
+msgid "No chat lines yet — the tab fills as players talk on this server."
+msgstr "Henüz sohbet satırı yok — oyuncular bu sunucuda konuştukça sekme dolar."
+
+#: services/webservice/i18n.py
+msgid "— the bot restarted; the chat history starts again —"
+msgstr "— bot yeniden başlatıldı; sohbet geçmişi baştan başlıyor —"
+
+#: services/webservice/pages/server_detail.py
+msgid "No lines match this search."
+msgstr "Bu aramayla eşleşen satır yok."
+
+#: services/webservice/pages/server_detail.py
+msgid "The Chat tab is only offered while the mission plugin is active for this server."
+msgstr "Sohbet sekmesi yalnızca görev eklentisi bu sunucuda etkinken sunulur."
+
+#: services/webservice/pages/server_detail.py
+msgid "The server is not running — there is nobody to send to. Start it from the Overview tab."
+msgstr "Sunucu çalışmıyor — gönderilecek kimse yok. Genel bakış sekmesinden başlatın."
+
+#: services/webservice/pages/server_detail.py
+msgid "Coloured by who can read it: everyone, Red only, Blue only — players can only type to everyone, so your side lines are whispers."
+msgstr "Renk kimin okuyabileceğini gösterir: herkes, yalnızca kırmızı, yalnızca mavi — oyuncular yalnızca herkese yazabilir, bu yüzden taraf satırların fısıltıdır."
+
+#: services/webservice/pages/server_detail.py
+msgid "Type a line to the players on this server…  (Enter sends, Shift+Enter breaks the line)"
+msgstr "Bu sunucudaki oyunculara bir satır yaz…  (Enter gönderir, Shift+Enter satırı böler)"
+
+#: services/webservice/pages/site_overview.py:505
+msgid "Every pilot on these servers, with the numbers behind the rank. Pick a figure to rank by, or sort the table."
+msgstr "Bu sunuculardaki her pilot, sıralamanın arkasındaki sayılarla. Sıralamak için bir ölçüt seçin veya tabloyu sıralayın."
+
+msgid "Statistics are not available yet. They appear as soon as the servers report in."
+msgstr "İstatistikler henüz yok. Sunucular bildirir bildirmez görünecek."
+
+msgid "running"
+msgstr "sürüyor"
+
+msgid "%(count)s campaigns"
+msgstr "%(count)s kampanya"
+
+msgid "Badge"
+msgstr "Rozet"
+
+msgid "Campaign"
+msgstr "Kampanya"
+
+msgid "Campaigns"
+msgstr "Kampanyalar"
+
+msgid "Credits"
+msgstr "Krediler"
+
+msgid "Credits and badges"
+msgstr "Krediler ve rozetler"
+
+msgid "Either the address is mistyped, or this pilot has not flown on these servers. Search for a pilot by name instead."
+msgstr "Ya adres yanlış yazılmış ya da bu pilot bu sunucularda uçmamış. Bunun yerine ada göre pilot arayın."
+
+msgid "If you want to see your own statistics with more details, make sure to link your account and sign in with Discord."
+msgstr "Kendi istatistiklerinizi daha ayrıntılı görmek istiyorsanız hesabınızı bağlayıp Discord ile oturum açın."
+
+msgid "Rates are of your own sorties; the bar is the rate, not a rank against other pilots."
+msgstr "Oranlar kendi sortilerinize göredir; çubuk oranı gösterir, diğer pilotlara karşı bir sıralama değildir."
+
+msgid "The credits you earned and the badge you were awarded in the campaigns run on this site's servers."
+msgstr "Bu sitenin sunucularındaki kampanyalarda kazandığınız krediler ve aldığınız rozet."
+
+msgid "The line is your own history. Every pilot has one rating, and it is the same on every site of this community."
+msgstr "Çizgi kendi geçmişinizdir. Her pilotun tek bir derecelendirmesi vardır ve bu topluluğun her sitesinde aynıdır."
+
+msgid "This page is empty — the board ends on an earlier page."
+msgstr "Bu sayfa boş — tablo daha önceki bir sayfada bitiyor."
+
+msgid "This page is empty — the list ends on an earlier page."
+msgstr "Bu sayfa boş — liste daha önceki bir sayfada bitiyor."
+
+msgid "Your own statistics"
+msgstr "Kendi istatistikleriniz"
+
+msgid "Your public profile shows the name, the playtime and the combat figures — the same numbers as above, without the discipline, the recent sorties and the rating history."
+msgstr "Herkese açık profiliniz adı, oynama süresini ve muharebe sayılarını gösterir — yukarıdakiyle aynı sayılar, ancak disiplin, son sortiler ve derecelendirme geçmişi olmadan."
+
+msgid "Your Discord account is not connected to any pilot who has flown here. Another site of this community may have your record; this one does not."
+msgstr "Discord hesabınız burada uçmuş hiçbir pilota bağlı değil. Bu topluluğun başka bir sitesinde kaydınız olabilir; burada yok."
+
+msgid "Signing in is not available on this site."
+msgstr "Bu sitede oturum açma kullanılamıyor."
+
+msgid "Where your hours went, airframe by airframe."
+msgstr "Saatleriniz nereye gitti, hava aracı bazında."
+
+msgid "How you fly"
+msgstr "Nasıl uçuyorsunuz"
+
+msgid "Every pilot has one rating, and it is the same on every site of this community."
+msgstr "Her pilotun tek bir derecelendirmesi vardır ve bu topluluğun her sitesinde aynıdır."
+
+msgid "Your progress"
+msgstr "İlerlemeniz"
+
+msgid "Returned"
+msgstr "Dönen"
+
+msgid "Lost"
+msgstr "Kayıp"
+
+msgid "flown in this period"
+msgstr "bu dönemde uçuldu"
+
+msgid "ended otherwise"
+msgstr "başka şekilde bitti"
+
+
+msgid "{count} kills"
+msgstr "{count} düşürme"
+
+#: services/webservice/templates/site_me.html:147
+msgid "A sortie is one flight: it counts from the moment the aircraft is airborne, whether it took off or started in the air, and it ends however it ends — returned, lost, or left unfinished. A week without a flight is drawn at zero."
+msgstr "Bir sorti bir uçuştur: uçak havadayken — ister kalkmış ister havada başlamış olsun — sayılır ve nasıl biterse bitsin sona erer: döndü, kaybedildi veya yarıda bırakıldı. Uçuş olmayan hafta sıfır olarak çizilir."
+
+msgid "No flight is recorded in this period."
+msgstr "Bu dönemde kayıtlı uçuş yok."
+
+msgid "No sortie was lost in this period, so there is no ratio to draw."
+msgstr "Bu dönemde kaybedilen sortie olmadığı için oran çizilemez."
+
+msgid "kills per lost sortie"
+msgstr "kaybedilen sortie başına düşürme"
+
+msgid "per month"
+msgstr "aylık"
+
+msgid "per week"
+msgstr "haftalık"
+
+msgid "{count} returned"
+msgstr "{count} döndü"
+
+#: services/webservice/templates/site_me.html:152
+msgid "Your standing"
+msgstr "Sıralaman"
+
+#: services/webservice/templates/site_me.html:153
+msgid "not ranked yet"
+msgstr "henüz sıralanmadı"
+
+#: services/webservice/templates/site_me.html:153
+msgid "%(place)s of %(size)s pilots"
+msgstr "%(size)s pilot arasında %(place)s"
+
+#: services/webservice/pages/site_me.py:258
+msgid "You are in the top 10."
+msgstr "İlk 10'dasın."
+
+#: services/webservice/pages/site_me.py:260
+msgid "You are in the best quartile."
+msgstr "En iyi çeyrektesin."
+
+#: services/webservice/pages/site_me.py:262
+msgid "You are in the better half."
+msgstr "İyi yarıdasın."
+
+#: services/webservice/pages/site_me.py:311
+msgid "Next step: place {target}."
+msgstr "Sıradaki adım: {target}. sıra."
+
+#: services/webservice/pages/site_me.py:300
+msgid "Flights needed: {count} of {floor}."
+msgstr "Gereken uçuş: {floor} içinde {count}."
+
+#: services/webservice/templates/site_me.html:98
+msgid "Report"
+msgstr "Rapor"
+
+#: services/webservice/templates/site_me.html:99
+msgid "Download the AAR (PDF)"
+msgstr "AAR'ı indir (PDF)"
+
+#: services/webservice/pages/site_me.py:404
+msgid "The report is not available yet."
+msgstr "Rapor henüz hazır değil."
+
+#: services/webservice/pages/site_me.py:406
+msgid "No record on these servers."
+msgstr "Bu sunucularda kayıt yok."
+
+#: services/webservice/templates/_table.html
+msgid "Search bans"
+msgstr "Yasak ara"
+
+#: services/webservice/templates/_table.html
+msgid "name, UCID or reason, e.g. Viper-1 or cheating"
+msgstr "isim, UCID veya sebep, örn. Viper-1 veya hile"
+
+#: services/webservice/templates/_table.html
+#, python-format
+msgid "Filter: name, UCID or reason contains %(query)s · %(filtered)s of %(total)s bans"
+msgstr "Filtre: isim, UCID veya sebep %(query)s içeriyor · %(filtered)s / %(total)s yasak"
+
+#: services/webservice/readmodels/bans.py
+msgid "No ban matches that search."
+msgstr "Bu aramayla eşleşen yasak yok."

@@ -320,8 +320,18 @@ class UserStatistics(Plugin[UserStatisticsEventListener]):
 
         await interaction.response.defer(ephemeral=ephemeral)
         async with interaction.client.apool.connection() as conn:
-            cursor = await conn.execute("SELECT role FROM squadrons WHERE id = %s", (squadron_id,))
-            role = (await cursor.fetchone())[0]
+            cursor = await conn.execute("SELECT role, co_ucid FROM squadrons WHERE id = %s", (squadron_id,))
+            row = await cursor.fetchone()
+            role = row[0]
+            # CO / XO decide who commands the squadron, so only the CO or a DCS Admin may hand those
+            # ranks out -- an XO naming itself CO would take the squadron from its commander.
+            if rank and rank.upper() in ['CO', 'XO']:
+                caller_ucid = await self.bot.get_ucid_by_member(interaction.user)
+                if caller_ucid != row[1] and not utils.check_roles(interaction.client.roles['DCS Admin'],
+                                                                  interaction.user):
+                    await interaction.followup.send("Only the CO or a DCS Admin can assign CO / XO.",
+                                                    ephemeral=True)
+                    return
             if isinstance(user, str):
                 member = await self.bot.get_member_by_ucid(ucid=user, verified=True)
                 ucid = user
@@ -818,7 +828,7 @@ class UserStatistics(Plugin[UserStatisticsEventListener]):
         global _refresh_fallback_warned
         views = ", ".join(_REFRESH_VIEWS)
         try:
-            self.log.info("Refreshing materialized views (%s): %s", "concurrent", views)
+            self.log.debug("Refreshing materialized views (%s): %s", "concurrent", views)
             async with self.apool.connection() as conn:
                 await conn.set_autocommit(True)
                 try:
@@ -841,7 +851,7 @@ class UserStatistics(Plugin[UserStatisticsEventListener]):
                     "non-concurrent refresh, which locks the views for its duration. This warning "
                     "is logged once per process."
                 )
-            self.log.info("Refreshing materialized views (%s): %s", "locking", views)
+            self.log.debug("Refreshing materialized views (%s): %s", "locking", views)
             async with self.apool.connection() as conn:
                 await conn.execute("REFRESH MATERIALIZED VIEW mv_statistics;")
                 await conn.execute("REFRESH MATERIALIZED VIEW mv_serverstats;")

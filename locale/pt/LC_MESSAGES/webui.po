@@ -6534,6 +6534,10 @@ msgstr "Sortidas voadas"
 msgid "recorded takeoffs"
 msgstr "decolagens registradas"
 
+#: services/webservice/pages/site_player.py:257
+msgid "every flight that got airborne"
+msgstr "cada voo que se levantou no ar"
+
 msgid "Sessions recorded"
 msgstr "Sessões registradas"
 
@@ -6563,9 +6567,6 @@ msgstr "pilotos nesta semana"
 
 msgid "Hours in the air"
 msgstr "Horas no ar"
-
-msgid "The statistics database is not available yet, so this page shows no figures. It fills in as soon as the bot has connected."
-msgstr "O banco de estatísticas ainda não está disponível, então esta página não mostra números. Ela se completa assim que o bot se conectar."
 
 msgid "%(count)s vs. last week"
 msgstr "%(count)s contra a semana anterior"
@@ -6624,26 +6625,11 @@ msgstr "%(members)s membros"
 msgid "rating"
 msgstr "avaliação"
 
-msgid "The servers"
-msgstr "Os servidores"
-
-msgid "Server board"
-msgstr "Painel de servidores"
-
 msgid "%(up)s of %(total)s up"
 msgstr "%(up)s de %(total)s ativos"
 
-msgid "Flying"
-msgstr "Voando"
-
 msgid "Sorties"
 msgstr "Sortidas"
-
-msgid "Up"
-msgstr "Ativo"
-
-msgid "Off"
-msgstr "Desligado"
 
 msgid "Public data."
 msgstr "Dados públicos."
@@ -6672,9 +6658,6 @@ msgstr "Alvos aéreos"
 msgid "Airframe hours"
 msgstr "Horas por aeronave"
 
-msgid "Also known as"
-msgstr "Também conhecido como"
-
 msgid "Back to the first page"
 msgstr "Voltar à primeira página"
 
@@ -6684,20 +6667,11 @@ msgstr "Voltar à classificação"
 msgid "Bars are scaled to this pilot's own flying, so the longest bar is the airframe they fly most."
 msgstr "As barras são relativas às horas deste piloto: a mais longa é a aeronave que mais voa."
 
-msgid "Discord link"
-msgstr "Ligação do Discord"
-
-msgid "Either the address is mistyped, or this pilot has no session on this site's servers. Search for a pilot by name instead."
-msgstr "Ou o endereço está errado, ou este piloto não tem sessões nos servidores deste site. Procure um piloto pelo nome."
-
 msgid "Find a pilot"
 msgstr "Procurar um piloto"
 
 msgid "Ground Targets"
 msgstr "Alvos terrestres"
-
-msgid "Is this you?"
-msgstr "É você?"
 
 msgid "KD-Ratio"
 msgstr "Rácio K/D"
@@ -6735,9 +6709,6 @@ msgstr "Pesquisa de pilotos"
 msgid "Pilots whose name contains “%(query)s”"
 msgstr "Pilotos cujo nome contém «%(query)s»"
 
-msgid "Public profile."
-msgstr "Perfil público."
-
 msgid "Public record · no account needed"
 msgstr "Registo público · sem conta"
 
@@ -6753,20 +6724,8 @@ msgstr "Classificação · %(metric)s"
 msgid "Sessions per server"
 msgstr "Sessões por servidor"
 
-msgid "The same Discord account has flown under more than one player ID. Each name opens that profile."
-msgstr "A mesma conta Discord voou com mais do que um ID de jogador. Cada nome abre esse perfil."
-
 msgid "The three windows are the statistics engine's own month, quarter and year, offered as 30, 90 and 365 days."
 msgstr "As três janelas são o mês, o trimestre e o ano do motor de estatísticas, oferecidos como 30, 90 e 365 dias."
-
-msgid "This is what anybody sees for a pilot without signing in: name, squadron, playtime and the combat figures."
-msgstr "É isto que qualquer pessoa vê de um piloto sem iniciar sessão: nome, esquadrão, tempo de voo e as cifras de combate."
-
-msgid "This page holds no rows; the board ends earlier."
-msgstr "Esta página não tem linhas; a tabela termina antes."
-
-msgid "This page holds no rows; the result ends earlier."
-msgstr "Esta página não tem linhas; o resultado termina antes."
 
 msgid "Type the first letters of a name in the search box above. The search matches the beginning of a pilot's name, not any part of it."
 msgstr "Escreva as primeiras letras de um nome na caixa acima. A pesquisa compara o início do nome, não uma parte qualquer."
@@ -6785,9 +6744,6 @@ msgstr "último voo %(when)s"
 
 msgid "on this site's servers"
 msgstr "nos servidores deste site"
-
-msgid "one Discord account, several player IDs"
-msgstr "uma conta Discord, vários IDs de jogador"
 
 msgid "recorded"
 msgstr "registadas"
@@ -6831,17 +6787,8 @@ msgstr "Sessão iniciada"
 msgid "Signed out"
 msgstr "Sessão encerrada"
 
-msgid "The account you signed in with is linked to no player ID that has flown on this site's servers. Another site of this community may well have your record; this one does not."
-msgstr "A conta com que você entrou não está vinculada a nenhum ID de jogador que tenha voado nos servidores deste site. Outro site desta comunidade pode ter o seu registro; este não tem."
-
-msgid "The figures above are the same ones anybody reads on your public profile: name, playtime and the combat figures. No Discord ID, no IP address (not even its hash), no email, no ban or watch state, no moderation history."
-msgstr "Os números acima são os mesmos que qualquer um lê no seu perfil público: nome, tempo de voo e os números de combate. Nenhum ID do Discord, nenhum endereço IP (nem o seu hash), nenhum e-mail, nenhum estado de ban ou vigilância, nenhum histórico de moderação."
-
 msgid "The same sessions counted by the server they ran on. Only this site's servers appear."
 msgstr "As mesmas sessões, contadas pelo servidor em que correram. Apenas os servidores deste site aparecem."
-
-msgid "This installation has no sign-in method enabled."
-msgstr "Esta instalação não tem nenhum método de entrada ativado."
 
 msgid "This is you"
 msgstr "Este é você"
@@ -6857,9 +6804,6 @@ msgstr "O que você voa"
 
 msgid "Where you fly"
 msgstr "Onde você voa"
-
-msgid "Where your hours went, airframe by airframe, as the statistics plugin recorded them per slot."
-msgstr "Para onde foram as suas horas, módulo por módulo, como o plugin de estatísticas as registra por slot."
 
 msgid "these figures are yours, counted on this site's servers."
 msgstr "estes números são seus, contados nos servidores deste site."
@@ -6887,19 +6831,14 @@ msgstr "%(count)s pilotos"
 msgid "%(hours)s h"
 msgstr "%(hours)s h"
 
-#: services/webservice/templates/site_overview.html:194
-#, python-format
-msgid "%(sorties)s sorties"
-msgstr "%(sorties)s surtidas"
-
 #: services/webservice/templates/site_overview.html:111
 #, python-format
 msgid "%(weeks)s weeks"
 msgstr "%(weeks)s semanas"
 
-#: services/webservice/pages/site_overview.py:501
-msgid "Average sortie"
-msgstr "Surtida média"
+#: services/webservice/pages/site_overview.py:511
+msgid "Average session"
+msgstr "Sessão média"
 
 #: services/webservice/templates/site_overview.html:215
 msgid "Busiest day"
@@ -6914,10 +6853,6 @@ msgid "Every bar is one UTC hour: flight time is split across the hours each ses
 msgstr "Cada barra é uma hora UTC: o tempo de voo é dividido pelas horas que cada sessão realmente abrangeu."
 
 #: services/webservice/templates/site_leaderboard.html:18
-msgid "Every pilot on these servers, with the numbers behind the rank. Pick a metric or sort any column."
-msgstr "Todos os pilotos destes servidores, com os números por trás da posição. Escolha uma métrica ou ordene qualquer coluna."
-
-#: services/webservice/pages/site_overview.py:505
 msgid "Flew this week"
 msgstr "Voou esta semana"
 
@@ -6937,9 +6872,10 @@ msgstr "Ainda não se voou nenhum avião nestes servidores."
 msgid "No sortie has been recorded on these servers yet."
 msgstr "Ainda não foi registada nenhuma surtida nestes servidores."
 
-#: services/webservice/templates/site_overview.html:143
-msgid "One bar per week of the same window, the current week drawn in the brighter fill."
-msgstr "Uma barra por semana do mesmo período, com a semana atual no preenchimento mais claro."
+#: services/webservice/templates/site_overview.html:146
+msgid "Every flight counts — a takeoff, or an air start where the event log records it. One bar per week of the same window, the current week drawn in the brighter fill."
+msgstr "Conta cada voo: uma descolagem, ou um início no ar quando o registo de eventos o capta. Uma barra por semana da mesma janela, a semana atual no preenchimento mais claro."
+
 
 #: services/webservice/templates/site_overview.html:76
 msgid "Our pilots' time in the air on these servers, from the first mission to today."
@@ -7016,9 +6952,6 @@ msgstr "horas de voo por hora · UTC"
 msgid "vs. the first week"
 msgstr "face à primeira semana"
 
-msgid "%(count)s deaths"
-msgstr "%(count)s mortes"
-
 msgid "%(count)s recorded"
 msgstr "%(count)s registadas"
 
@@ -7052,11 +6985,8 @@ msgstr "Como combatem"
 msgid "How they fly"
 msgstr "Como voam"
 
-msgid "Last flights"
-msgstr "Últimos voos"
-
-msgid "One rating per pilot, held by the competitive plugin. It has no server column, so it is the same value on every site."
-msgstr "Uma avaliação por piloto, mantida pelo plugin competitivo. Não tem coluna de servidor, por isso é o mesmo valor em todos os sites."
+msgid "Last sessions"
+msgstr "Últimas sessões"
 
 msgid "PvE community"
 msgstr "Comunidade PvE"
@@ -7079,8 +7009,8 @@ msgstr "Registo PvP"
 msgid "Rates are of this pilot's own sorties; the bar is the rate, not a rank against other pilots."
 msgstr "As percentagens são das próprias sortidas deste piloto; a barra é a percentagem, não uma posição face a outros pilotos."
 
-msgid "Recent sorties"
-msgstr "Sortidas recentes"
+msgid "Recent sessions"
+msgstr "Sessões recentes"
 
 msgid "Targets hit"
 msgstr "Alvos atingidos"
@@ -8316,3 +8246,489 @@ msgstr ""
 #: services/webservice/pages/node_settings.py
 msgid "%(name)s is already being switched — wait for it to finish. Nothing was started."
 msgstr ""
+
+# ---------------------------------------------------------------- the public fleet pages
+msgid "%(count)s credential line(s) withheld"
+msgstr "%(count)s linha(s) de credenciais retidas"
+
+msgid "%(count)s pilots in the air"
+msgstr "%(count)s pilotos no ar"
+
+msgid "%(count)s servers · address, slots and clocks on the list"
+msgstr "%(count)s servidores · endereço, slots e relógios na lista"
+
+msgid "A password is required to join. Its value is never shown on this site."
+msgstr "É necessária uma palavra-passe para entrar. O seu valor nunca é mostrado neste site."
+
+msgid "Blue slots"
+msgstr "Slots azuis"
+
+msgid "Client limits"
+msgstr "Limites de cliente"
+
+msgid "Clouds"
+msgstr "Nuvens"
+
+msgid "Coalitions — seats are assigned by role"
+msgstr "Coligações — os lugares são atribuídos por função"
+
+msgid "Connection"
+msgstr "Ligação"
+
+msgid "DCS version"
+msgstr "Versão do DCS"
+
+msgid "DCSServerBot"
+msgstr "DCSServerBot"
+
+msgid "Date / time in mission"
+msgstr "Data / hora na missão"
+
+msgid "Every server this community runs — its state, its mission and who is in the air, and one page per server with the rest of what it reports."
+msgstr "Cada servidor desta comunidade — o seu estado, a sua missão e quem está no ar, e uma página por servidor com o resto do que reporta."
+
+msgid "How to join"
+msgstr "Como entrar"
+
+msgid "Last updated"
+msgstr "Última atualização"
+
+msgid "Loading"
+msgstr "A carregar"
+
+msgid "Locked"
+msgstr "Bloqueado"
+
+msgid "No address"
+msgstr "Sem endereço"
+
+msgid "No client limit is in force."
+msgstr "Nenhum limite de cliente está em vigor."
+
+msgid "No extension publishes anything for this server."
+msgstr "Nenhuma extensão publica nada para este servidor."
+
+msgid "No mission"
+msgstr "Sem missão"
+
+msgid "No slots — not in a mission"
+msgstr "Sem slots — não está numa missão"
+
+msgid "No trial clients"
+msgstr "Sem clientes de teste"
+
+msgid "Not found"
+msgstr "Não encontrado"
+
+msgid "One server"
+msgstr "Um servidor"
+
+msgid "Paused"
+msgstr "Em pausa"
+
+msgid "Pure clients"
+msgstr "Clientes puros"
+
+msgid "Pure models"
+msgstr "Modelos puros"
+
+msgid "Pure scripts"
+msgstr "Scripts puros"
+
+msgid "Pure textures"
+msgstr "Texturas puras"
+
+msgid "QNH"
+msgstr "QNH"
+
+msgid "Red slots"
+msgstr "Slots vermelhos"
+
+msgid "Restart in"
+msgstr "Reinício em"
+
+msgid "Running"
+msgstr "Em execução"
+
+msgid "Stopped"
+msgstr "Parado"
+
+msgid "That server was not found on this site."
+msgstr "Esse servidor não foi encontrado neste site."
+
+msgid "The fleet"
+msgstr "A frota"
+
+msgid "The live read has not answered yet; this page will show it once it has."
+msgstr "A leitura ao vivo ainda não respondeu; esta página mostra-a assim que responder."
+
+msgid "The mission reports no weather."
+msgstr "A missão não reporta qualquer meteorologia."
+
+msgid "The server did not answer the live read, so there is no live report right now."
+msgstr "O servidor não respondeu à leitura ao vivo, por isso não há relatório ao vivo neste momento."
+
+msgid "The server is not running, so there is no live report to read."
+msgstr "O servidor não está em execução, por isso não há relatório ao vivo para ler."
+
+msgid "The statistics database is not available yet, so this page shows no figures."
+msgstr "A base de dados de estatísticas ainda não está disponível, por isso esta página não mostra números."
+
+msgid "Unregistered"
+msgstr "Não registado"
+
+msgid "What is loaded"
+msgstr "O que está carregado"
+
+msgid "What it runs on"
+msgstr "Em que corre"
+
+msgid "What the mission is flying in"
+msgstr "O tempo da missão"
+
+msgid "What the server enforces"
+msgstr "O que o servidor impõe"
+
+msgid "What this server reports right now: its mission, its weather, the limits it enforces and when it restarts."
+msgstr "O que este servidor reporta agora: a sua missão, o seu tempo, os limites que impõe e quando reinicia."
+
+msgid "address"
+msgstr "endereço"
+
+msgid "cached live read · 300 s"
+msgstr "leitura ao vivo em cache · 300 s"
+
+msgid "flying now"
+msgstr "a voar agora"
+
+msgid "in slots"
+msgstr "em slots"
+
+msgid "no map"
+msgstr "sem mapa"
+
+msgid "servers"
+msgstr "servidores"
+
+msgid "the switches in force"
+msgstr "os interruptores em vigor"
+
+#: services/webservice/pages/site_config.py:326
+msgid "Server passwords"
+msgstr "Senhas dos servidores"
+
+#: services/webservice/pages/site_config.py:328
+msgid "Each server's join password is printed on this site only when its own switch is on. The Discord status embed keeps its own password setting; this one affects the public site only."
+msgstr "A senha de entrada de cada servidor só é impressa neste site quando o seu próprio interruptor está ligado. O embed de status do Discord mantém a sua própria definição de senha; esta afeta apenas o site público."
+
+#: services/webservice/pages/site_config.py:330
+msgid "Shown"
+msgstr "Visível"
+
+#: services/webservice/pages/site_config.py:331
+msgid "Hidden"
+msgstr "Oculto"
+
+#: services/webservice/pages/site_config.py:332
+msgid "no password"
+msgstr "sem senha"
+
+#: services/webservice/pages/site_config.py:333
+msgid "Save passwords"
+msgstr "Guardar senhas"
+
+#: services/webservice/pages/site_config.py:335
+msgid "No server belongs to this site yet: a server joins a site by naming its role in servers.yaml, and none names this one."
+msgstr "Nenhum servidor pertence ainda a este site: um servidor junta-se a um site nomeando o seu papel em servers.yaml, e nenhum nomeia este."
+
+#: services/webservice/pages/site_config.py:338
+msgid "Public site only. The Discord embed keeps its own password setting and is not affected by this switch."
+msgstr "Apenas site público. O embed do Discord mantém a sua própria definição de senha e não é afetado por este interruptor."
+
+#: services/webservice/pages/site_config.py:340
+msgid "Saved %(count)s password switch(es)."
+msgstr "%(count)s interruptor(es) de senha guardado(s)."
+
+#: services/webservice/pages/site_config.py:341
+msgid "No password switch changed."
+msgstr "Nenhum interruptor de senha alterado."
+
+#: services/webservice/pages/site_config.py:342
+msgid "The password switches could not be saved."
+msgstr "Não foi possível guardar os interruptores de senha."
+
+#: services/webservice/pages/site_config.py:343
+msgid "A join password is set"
+msgstr "Está definida uma senha de entrada"
+
+#: services/webservice/templates/site_config.html:633
+msgid "Also drawn in %(site)s — one value, the same state there."
+msgstr "Também apresentado em %(site)s — um valor, o mesmo estado aí."
+
+#: services/webservice/templates/site_server.html:58
+msgid "A password is required to join. This server publishes its value on the public site."
+msgstr "É necessária uma senha para entrar. Este servidor publica o seu valor no site público."
+
+#: services/webservice/pages/access.py:203
+msgid "decide whether a server prints its join password on the public site"
+msgstr "decidir se um servidor imprime a sua senha de entrada no site público"
+
+#: services/webservice/pages/site_servers.py:295
+msgid "runs"
+msgstr "roda"
+
+#: services/webservice/pages/site_servers.py:296
+msgid "shuts down with no players"
+msgstr "desliga sem jogadores"
+
+#: services/webservice/pages/site_servers.py:304
+msgid "The weekly schedule could not be read."
+msgstr "Não foi possível ler o horário semanal."
+
+#: services/webservice/pages/site_servers.py:323
+msgid "The week: %(days)s."
+msgstr "A semana: %(days)s."
+
+#: services/webservice/templates/site_server.html:116
+msgid "The weekly schedule"
+msgstr "O horário semanal"
+
+#: services/webservice/templates/server_detail.html
+msgid "Game chat"
+msgstr "Chat do jogo"
+
+#: services/webservice/templates/server_detail.html
+msgid "Search sender"
+msgstr "Pesquisar remetente"
+
+#: services/webservice/templates/server_detail.html
+msgid "Search text"
+msgstr "Pesquisar texto"
+
+#: services/webservice/templates/server_detail.html
+msgid "Sender…"
+msgstr "Remetente…"
+
+#: services/webservice/templates/server_detail.html
+msgid "Text…"
+msgstr "Texto…"
+
+#: services/webservice/templates/server_detail.html
+msgid "Send"
+msgstr "Enviar"
+
+#: services/webservice/pages/server_detail.py
+msgid "Red only"
+msgstr "Apenas vermelho"
+
+#: services/webservice/pages/server_detail.py
+msgid "Blue only"
+msgstr "Apenas azul"
+
+#: services/webservice/pages/server_detail.py
+msgid "{shown} of {total} lines"
+msgstr "{shown} de {total} linhas"
+
+#: services/webservice/pages/server_detail.py
+msgid "No chat lines yet — the tab fills as players talk on this server."
+msgstr "Ainda não há linhas de chat — o separador enche-se quando os jogadores falam neste servidor."
+
+#: services/webservice/i18n.py
+msgid "— the bot restarted; the chat history starts again —"
+msgstr "— o bot foi reiniciado; o histórico de chat recomeça —"
+
+#: services/webservice/pages/server_detail.py
+msgid "No lines match this search."
+msgstr "Nenhuma linha corresponde a esta pesquisa."
+
+#: services/webservice/pages/server_detail.py
+msgid "The Chat tab is only offered while the mission plugin is active for this server."
+msgstr "A aba Chat só é oferecida enquanto o plugin de missões estiver ativo para este servidor."
+
+#: services/webservice/pages/server_detail.py
+msgid "The server is not running — there is nobody to send to. Start it from the Overview tab."
+msgstr "O servidor não está em execução — não há ninguém para receber. Inicie-o na aba Visão geral."
+
+#: services/webservice/pages/server_detail.py
+msgid "Coloured by who can read it: everyone, Red only, Blue only — players can only type to everyone, so your side lines are whispers."
+msgstr "A cor indica quem pode ler: todos, apenas vermelho, apenas azul — os jogadores só podem escrever para todos, então suas linhas de lado são sussurros."
+
+#: services/webservice/pages/server_detail.py
+msgid "Type a line to the players on this server…  (Enter sends, Shift+Enter breaks the line)"
+msgstr "Escreva uma linha para os jogadores deste servidor…  (Enter envia, Shift+Enter quebra a linha)"
+
+#: services/webservice/pages/site_overview.py:505
+msgid "Every pilot on these servers, with the numbers behind the rank. Pick a figure to rank by, or sort the table."
+msgstr "Cada piloto nestes servidores, com os números por trás da posição. Escolha um valor para classificar ou ordene a tabela."
+
+msgid "Statistics are not available yet. They appear as soon as the servers report in."
+msgstr "As estatísticas ainda não estão disponíveis. Aparecem assim que os servidores se apresentarem."
+
+msgid "running"
+msgstr "a decorrer"
+
+msgid "%(count)s campaigns"
+msgstr "%(count)s campanhas"
+
+msgid "Badge"
+msgstr "Insígnia"
+
+msgid "Campaign"
+msgstr "Campanha"
+
+msgid "Campaigns"
+msgstr "Campanhas"
+
+msgid "Credits"
+msgstr "Créditos"
+
+msgid "Credits and badges"
+msgstr "Créditos e insígnias"
+
+msgid "Either the address is mistyped, or this pilot has not flown on these servers. Search for a pilot by name instead."
+msgstr "Ou o endereço está mal escrito, ou este piloto não voou nestes servidores. Procure um piloto pelo nome."
+
+msgid "If you want to see your own statistics with more details, make sure to link your account and sign in with Discord."
+msgstr "Se quiser ver suas próprias estatísticas com mais detalhe, vincule sua conta e entre com o Discord."
+
+msgid "Rates are of your own sorties; the bar is the rate, not a rank against other pilots."
+msgstr "As taxas são das suas próprias sortidas; a barra é a taxa, não uma posição face aos outros pilotos."
+
+msgid "The credits you earned and the badge you were awarded in the campaigns run on this site's servers."
+msgstr "Os créditos que você ganhou e a insígnia que recebeu nas campanhas nos servidores deste site."
+
+msgid "The line is your own history. Every pilot has one rating, and it is the same on every site of this community."
+msgstr "A linha é o seu próprio histórico. Cada piloto tem uma única avaliação, e é a mesma em todos os sites desta comunidade."
+
+msgid "This page is empty — the board ends on an earlier page."
+msgstr "Esta página está vazia — a classificação termina numa página anterior."
+
+msgid "This page is empty — the list ends on an earlier page."
+msgstr "Esta página está vazia — a lista termina numa página anterior."
+
+msgid "Your own statistics"
+msgstr "Suas estatísticas"
+
+msgid "Your public profile shows the name, the playtime and the combat figures — the same numbers as above, without the discipline, the recent sorties and the rating history."
+msgstr "Seu perfil público mostra o nome, o tempo de voo e os números de combate — os mesmos números acima, sem a disciplina, as sortidas recentes e o histórico de avaliação."
+
+msgid "Your Discord account is not connected to any pilot who has flown here. Another site of this community may have your record; this one does not."
+msgstr "Sua conta do Discord não está ligada a nenhum piloto que tenha voado aqui. Outro site desta comunidade pode ter o seu registro; este não."
+
+msgid "Signing in is not available on this site."
+msgstr "Não é possível entrar neste site."
+
+msgid "Where your hours went, airframe by airframe."
+msgstr "Para onde foram as suas horas, aeronave por aeronave."
+
+msgid "How you fly"
+msgstr "Como você voa"
+
+msgid "Every pilot has one rating, and it is the same on every site of this community."
+msgstr "Cada piloto tem uma só avaliação, e é a mesma em todos os sites desta comunidade."
+
+msgid "Your progress"
+msgstr "Seu progresso"
+
+msgid "Returned"
+msgstr "Retornaram"
+
+msgid "Lost"
+msgstr "Perdidos"
+
+msgid "flown in this period"
+msgstr "neste período"
+
+msgid "ended otherwise"
+msgstr "terminaram de outra forma"
+
+
+msgid "{count} kills"
+msgstr "{count} abates"
+
+#: services/webservice/templates/site_me.html:147
+msgid "A sortie is one flight: it counts from the moment the aircraft is airborne, whether it took off or started in the air, and it ends however it ends — returned, lost, or left unfinished. A week without a flight is drawn at zero."
+msgstr "Uma sortida é um voo: conta desde o momento em que a aeronave está no ar, quer tenha descolado, quer tenha começado no ar, e termina como terminar — regressou, perdeu-se ou foi abandonada. Uma semana sem voo é desenhada a zero."
+
+msgid "No flight is recorded in this period."
+msgstr "Nenhum voo está registrado neste período."
+
+msgid "No sortie was lost in this period, so there is no ratio to draw."
+msgstr "Nenhuma sortida foi perdida neste período, então não há proporção a desenhar."
+
+msgid "kills per lost sortie"
+msgstr "abates por sortida perdida"
+
+msgid "per month"
+msgstr "por mês"
+
+msgid "per week"
+msgstr "por semana"
+
+msgid "{count} returned"
+msgstr "{count} retornaram"
+
+#: services/webservice/templates/site_me.html:152
+msgid "Your standing"
+msgstr "A tua posição"
+
+#: services/webservice/templates/site_me.html:153
+msgid "not ranked yet"
+msgstr "ainda não classificado"
+
+#: services/webservice/templates/site_me.html:153
+msgid "%(place)s of %(size)s pilots"
+msgstr "%(place)s de %(size)s pilotos"
+
+#: services/webservice/pages/site_me.py:258
+msgid "You are in the top 10."
+msgstr "Estás no top 10."
+
+#: services/webservice/pages/site_me.py:260
+msgid "You are in the best quartile."
+msgstr "Estás no melhor quartil."
+
+#: services/webservice/pages/site_me.py:262
+msgid "You are in the better half."
+msgstr "Estás na melhor metade."
+
+#: services/webservice/pages/site_me.py:311
+msgid "Next step: place {target}."
+msgstr "Próximo passo: lugar {target}."
+
+#: services/webservice/pages/site_me.py:300
+msgid "Flights needed: {count} of {floor}."
+msgstr "Voos necessários: {count} de {floor}."
+
+#: services/webservice/templates/site_me.html:98
+msgid "Report"
+msgstr "Relatório"
+
+#: services/webservice/templates/site_me.html:99
+msgid "Download the AAR (PDF)"
+msgstr "Descarregar o AAR (PDF)"
+
+#: services/webservice/pages/site_me.py:404
+msgid "The report is not available yet."
+msgstr "O relatório ainda não está disponível."
+
+#: services/webservice/pages/site_me.py:406
+msgid "No record on these servers."
+msgstr "Sem registo nestes servidores."
+
+#: services/webservice/templates/_table.html
+msgid "Search bans"
+msgstr "Buscar banimentos"
+
+#: services/webservice/templates/_table.html
+msgid "name, UCID or reason, e.g. Viper-1 or cheating"
+msgstr "nome, UCID ou motivo, ex.: Viper-1 ou trapaça"
+
+#: services/webservice/templates/_table.html
+#, python-format
+msgid "Filter: name, UCID or reason contains %(query)s · %(filtered)s of %(total)s bans"
+msgstr "Filtro: nome, UCID ou motivo contém %(query)s · %(filtered)s de %(total)s banimentos"
+
+#: services/webservice/readmodels/bans.py
+msgid "No ban matches that search."
+msgstr "Nenhum banimento corresponde a essa busca."
