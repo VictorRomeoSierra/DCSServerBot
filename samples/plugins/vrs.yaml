@@ -26,6 +26,11 @@
 DEFAULT:
   webhooks:
     bugReport: https://discord.com/api/webhooks/xxx/xxx  # shared bug-report channel
+  stutter_report:                 # optional: F10 "Report Stutter" menu, gated by Discord role
+    enabled: true
+    role_ids:                     # players whose linked Discord member has one of these roles get the menu item
+      - 112233445566778899
+    verified_only: false          # true = only manually linked (/linkme) players, false also accepts automatch links
 
 "VRS AI Test Server":
   webhooks:

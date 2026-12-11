@@ -32,6 +32,18 @@ schema;default_schema:
           nullable: false
           sequence:
             - {type: str, nullable: false}
+    stutter_report:
+      type: map
+      nullable: false
+      allowempty: true
+      mapping:
+        enabled: {type: bool, nullable: false}
+        role_ids:
+          type: seq
+          nullable: false
+          sequence:
+            - {type: int, nullable: false}
+        verified_only: {type: bool, nullable: false}
 
 schema;element_schema:
   type: map
