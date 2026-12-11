@@ -419,6 +419,73 @@ class VrsEventListener(EventListener["Vrs"]):
                 )
         await self._maybe_nudge_oncall(server, leaving_ucid=ucid)
 
+    # ------------------------------------------------------------------
+    # Stutter-report grant sync
+    # ------------------------------------------------------------------
+    # F10 "Report Stutter" (mission: VRSstutterReport.lua) is gated by
+    # Discord roles. We resolve config/plugins/vrs.yaml
+    # stutter_report.role_ids against each connected player's linked
+    # Discord member and push the full UCID grant list into the mission
+    # (do_script -> VRS.stutterReport.setGrants). Strict by design:
+    # unlinked players or players without a listed role never get a grant,
+    # so the mission never shows them the menu item. Pushed on player join
+    # (short delay so the core listener has registered the Player and
+    # automatch has had a chance to run) and on mission load (covers
+    # rotation with players still connected).
+
+    def _stutter_config(self, server: Server) -> dict:
+        config = self.plugin.get_config(server) or {}
+        return config.get('stutter_report') or {}
+
+    async def _sync_stutter_grants(self, server: Server, delay: float = 0.0):
+        if delay:
+            await asyncio.sleep(delay)
+        cfg = self._stutter_config(server)
+        if not cfg.get('enabled', False):
+            return
+        try:
+            role_ids = {int(r) for r in (cfg.get('role_ids') or [])}
+        except (TypeError, ValueError):
+            self.log.warning("VRS stutterReport: invalid role_ids in stutter_report config")
+            return
+        if not role_ids:
+            return
+        # verified_only=true restricts grants to manually-linked (/linkme)
+        # players; default false also accepts automatch links. The worst a
+        # mislinked automatch yields is a harmless stutter button.
+        verified_only = cfg.get('verified_only', False)
+        ucids = []
+        for player in server.get_active_players():
+            member = player.member
+            if not member:
+                continue
+            if verified_only and not player.verified:
+                continue
+            if any(role.id in role_ids for role in member.roles):
+                ucids.append(player.ucid)
+        # UCIDs are hex strings from ED -- safe to embed quoted as-is.
+        lua_list = ", ".join(f'"{ucid}"' for ucid in ucids)
+        script = (
+            "if VRS and VRS.stutterReport and VRS.stutterReport.setGrants then "
+            f"VRS.stutterReport.setGrants({{{lua_list}}}) end"
+        )
+        await server.send_to_dcs({"command": "do_script", "script": script})
+        self.log.debug(f"VRS stutterReport: pushed {len(ucids)} grant(s) to {server.name}")
+
+    @event(name="onPlayerStart")
+    async def onPlayerStart(self, server: Server, data: dict):
+        if data.get('id') == 1:   # id 1 is the DCS server "player"
+            return
+        asyncio.create_task(self._sync_stutter_grants(server, delay=3.0))
+
+    @event(name="onMissionLoadEnd")
+    async def onMissionLoadEnd(self, server: Server, data: dict):
+        # Cold boot: player list is empty, push is a no-op; joins re-push.
+        # The mission-side setGrants rebuilds affected players' F10 trees,
+        # so a grant landing after a player has already slotted still
+        # surfaces the item without a re-slot.
+        asyncio.create_task(self._sync_stutter_grants(server, delay=15.0))
+
     async def _fire_bug_report(self, state: BugCaptureState):
         """Build the Discord embed, post via the bugReport webhook, then
         notify the player in-game with a summary."""
