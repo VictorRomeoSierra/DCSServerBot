@@ -6,6 +6,10 @@
     {
       "name": "ruler_length",
       "value": 27
+    },
+    {
+      "name": "theme",
+      "value": "dark"
     }
   ],
   "pagination":
@@ -23,7 +27,7 @@
       "params":
       {
         "width": 30,
-        "height": 30,
+        "height": 18,
         "cols": 1,
         "rows": 5,
         "elements":
@@ -33,7 +37,9 @@
               "params": [
                 { "row": 0, "col": 0 },
                 { "row": 1, "col": 0 },
-                { "row": 2, "col": 0 }
+                { "row": 2, "col": 0 },
+                { "row": 3, "col": 0 },
+                { "row": 4, "col": 0 }
               ]
             }
          ]

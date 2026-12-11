@@ -61,6 +61,7 @@ from core.utils.presets import (CONFIG_LABEL, PRESET_DIR, PRESET_FILE_GLOB, PRES
 
 from .. import (config_hints, dcs_clouds, dcs_halo, dcs_install, i18n, mount, permissions, session,
                 weather_fields)
+from ..notices import store_notice
 from ..registry import NavItem
 from . import actions as actions_page
 from . import dashboard as dashboard_page
@@ -3667,9 +3668,9 @@ async def build_wizard_context(request: Request, config: Path, *, name: str, ste
         "destination": destination,
         # THE REVIEW STEP'S SAVE FORM: a POST to the ONE write route, carrying the file revision it was
         # rendered from, the name the wizard OPENED, the destination file and the session's CSRF token.
-        "save_path": PRESETS_SAVE_PATH,
+        "save_path": mount.url(PRESETS_SAVE_PATH),
         "form_method": "post" if step == WIZARD_STEP_REVIEW else "get",
-        "form_action": PRESETS_SAVE_PATH if step == WIZARD_STEP_REVIEW else base,
+        "form_action": (mount.url(PRESETS_SAVE_PATH) if step == WIZARD_STEP_REVIEW else base),
         "csrf_field": session.CSRF_FIELD,
         "csrf_token": session.get_csrf_token(request),
         "revision_field": PRESETS_REVISION_FIELD,
@@ -3823,7 +3824,7 @@ def add_routes(router: APIRouter) -> APIRouter:
                 removal_in_use=in_use_sentence(request, removal["name"]),
                 remove_label=PRESETS_REMOVE_LABEL,
                 cancel_label=WIZARD_CANCEL,
-                save_path=PRESETS_SAVE_PATH,
+                save_path=mount.url(PRESETS_SAVE_PATH),
                 csrf_field=session.CSRF_FIELD,
                 csrf_token=session.get_csrf_token(request),
                 action_field=PRESETS_ACTION_FIELD,
@@ -4298,11 +4299,7 @@ def add_routes(router: APIRouter) -> APIRouter:
 
     def _presets_notice(request: Request, message: str, *, ok: bool, applies: str = "") -> None:
         """Store the one-shot notice of this write — the console's OWN wording, translated at render."""
-        request.session[actions_page.NOTICE_KEY] = {
-            "message": message, "ok": ok, "audit": "", "audit_warning": False,
-            "action": PRESETS_TITLE, "revert": "", "revert_omitted": "",
-            "refusal": True, "applies": applies,
-        }
+        store_notice(request, message, ok=ok, refusal=True, applies=applies, action=PRESETS_TITLE)
 
     def _refuse_write(request: Request, msgid: str, redirect_to: str, **params) -> RedirectResponse:
         """Leave a refusal and go back — NOTHING is written. *msgid* is rendered in the request's language."""

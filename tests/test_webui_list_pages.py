@@ -222,6 +222,32 @@ async def test_the_servers_page_renders_the_full_list_and_sorts_like_the_dashboa
         "a header on the standalone page links back to the dashboard"
 
 
+def row_for(html: str, name: str) -> str:
+    """The ``<tr>`` that belongs to *name* — ONE row, never a span from the header row down."""
+    for row in re.findall(r"<tr>.*?</tr>", html, re.S):
+        if name in row:
+            return row
+    raise AssertionError(f"no row for {name}")
+
+
+@pytest.mark.asyncio
+async def test_the_servers_status_cell_states_a_join_password(config_dir):
+    """A server that requires a password wears the lock chip in the Servers table's STATUS cell.
+
+    The same chip the overview card draws, on the row an operator scans the fleet on — and the
+    password VALUE never appears anywhere: the read model carries a boolean, not the string.
+    """
+    locked = server(name="SRS-LOCKED")
+    locked.settings["password"] = "hunter2"
+    provider = lambda: _source(servers=[locked, server(name="SRS-OPEN")],  # noqa: E731
+                               node_obj=node(instances={}))
+    app, _registrar = app_with(config_dir, ["DCS Admin"], provider=provider)
+    html = await get(app, servers_page.SERVERS_PATH)
+    assert "🔐" in row_for(html, "SRS-LOCKED"), "the locked server's row says nothing about the password"
+    assert "🔐" not in row_for(html, "SRS-OPEN"), "a server without a password wears the lock chip"
+    assert "hunter2" not in html, "the password VALUE reached the page"
+
+
 def test_the_four_pages_and_the_dashboard_render_one_table_component():
     """ONE table markup: ``_table.html`` is included by the dashboard's state panel and by the list
     template, and no other template owns a table body.
@@ -259,6 +285,11 @@ def test_the_four_pages_and_the_dashboard_render_one_table_component():
         # the control (a checkbox that posts the whole matrix) — no column of the sortable component
         # can express a cell that IS the write
         "access.html": "the role → capability matrix — one control per role per capability",
+        # two SHORT READ-ONLY inventories: the account directory (name, roles, scope, two controls)
+        # and the bot's console-role → Discord-role mapping. Neither can be sorted, paged, filtered
+        # or reordered, so there is no view model for the sortable inventory component to carry —
+        # and the account rows act through a link plus a token-carrying delete form, not a strip.
+        "users.html": "the account directory and the read-only role map — fixed, unsortable lists",
         # the PUBLIC site's own document: it is not the console's page tree at all (it does not
         # extend base.html, it carries its own stylesheet and its own two tables), so the console's
         # sortable inventory component — its columns, its scope and its controls — is not available
@@ -271,6 +302,20 @@ def test_the_four_pages_and_the_dashboard_render_one_table_component():
         "site_players.html": "the public site's pilot search — outside the console's shell and "
                              "stylesheet",
         "site_me.html": "the viewer's own record — outside the console's shell and stylesheet",
+        "site_squads.html": "the public site's squadron board — outside the console's shell and "
+                            "stylesheet",
+        "site_squadron.html": "the public site's one-squadron page — outside the console's shell "
+                              "and stylesheet",
+        "site_squadron_manage.html": "the application inbox the squadron's CO/XO answers from — "
+                                     "outside the console's shell and stylesheet",
+        "site_carrier.html": "the public site's carrier board — a day grid (one column per UTC "
+                             "day, tiles inside the cells), outside the console's shell",
+        "site_carrier_record.html": "the public site's pilot carrier record — outside the console's "
+                                    "shell and stylesheet",
+        "site_replays.html": "the public site's replay library — outside the console's shell and "
+                             "stylesheet",
+        "site_replays_record.html": "the public site's one-recording page — outside the console's "
+                                    "shell and stylesheet",
     }
     elsewhere = [path.name for path in sorted(TEMPLATES.glob("*.html"))
                  if path.name != "_table.html" and "<thead" in path.read_text(encoding="utf-8")]

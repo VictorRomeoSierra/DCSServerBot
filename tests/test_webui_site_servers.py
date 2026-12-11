@@ -33,6 +33,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from conftest import REPO_ROOT, asgi_client
+from core.data.const import Port, PortType
 from core.utils.helper import ThreadSafeDict
 from services.webservice import i18n, site_pages, site_reads
 from services.webservice.pages import site_leaderboard, site_servers
@@ -71,15 +72,18 @@ def _player(side="Blue", active=True):
 
 
 def _fleet_server(name, *, status="Running", players=None, mission=None, settings=None,
-                  restart_in=None, maintenance=False, password="", port=10308,
-                  show_web_passwords=False, managed_by=None):
-    settings = {"maxPlayers": 25, "password": password,
+                  restart_in=None, maintenance=False, password="***", port=10308,
+                  bot_port=6666, show_web_passwords=False, managed_by=None):
+    # `port` is the DCS port a player joins on and belongs in `settings`, where the read model looks
+    # for it; the object's own `port` is the process's BOT port in production, so the double carries
+    # one too — a fixture that put the DCS port there would grade itself.
+    settings = {"maxPlayers": 25, "password": password, "port": port,
                 "require_pure_clients": True, "require_pure_scripts": True,
                 "require_pure_models": True, "require_pure_textures": True,
                 "advanced": {"allow_trial_only_clients": False}} if settings is None else settings
     return types.SimpleNamespace(
         name=name, status=_status(status), players=players or {}, current_mission=mission,
-        settings=settings, maintenance=maintenance, port=port,
+        settings=settings, maintenance=maintenance, port=Port(bot_port, PortType.UDP),
         restart_time=(datetime.now(timezone.utc) + timedelta(seconds=restart_in)
                       if restart_in is not None else None),
         node=_node(), locals={"show_web_passwords": show_web_passwords,
@@ -100,7 +104,7 @@ def _root_one():
 
 def _root_two():
     return _fleet_server("Root-2", status="Stopped", players={}, mission=None,
-                         settings={"maxPlayers": 10}, port=10309)
+                         settings={"maxPlayers": 10, "port": 10309})
 
 
 def _group_one():
@@ -199,6 +203,73 @@ def test_the_strips_slots_are_the_live_sides_and_their_totals(config_dir, fleet)
     assert 'style="width:37.5%"' in body, "the red side's occupancy bar is not scaled"
 
 
+def _wide_mission(blue_players=0, red_players=0, *, max_players=20, blue=40, red=40):
+    """A fleet of one whose mission offers far more seats than the server can admit."""
+    players = {f"b{index}": _player("Blue") for index in range(blue_players)}
+    players.update({f"r{index}": _player("Red") for index in range(red_players)})
+    server = _fleet_server("Root-1", players=players,
+                           mission=_mission(blue=blue, red=red),
+                           settings={"maxPlayers": max_players, "port": 10308})
+    return site_reads.fleet_live(types.SimpleNamespace(servers=("Root-1",)),
+                                 {"Root-1": server})[0]
+
+
+def test_a_side_never_offers_more_seats_than_the_server_admits():
+    # maxPlayers 20 is 19 seats a real player can take (the bot holds the observer slot), so a
+    # mission advertising 40 seats a side cannot state 40.
+    row = _wide_mission()
+    assert row["blue"]["total"] == 19 and row["red"]["total"] == 19
+    assert row["blue"]["reported"] and row["red"]["reported"]
+
+
+def test_the_seats_left_on_one_side_shrink_with_the_players_on_the_other():
+    # five pilots already on blue leave 19 - 5 seats on red, while blue still has its own 19
+    row = _wide_mission(blue_players=5)
+    assert row["blue"]["total"] == 19 and row["red"]["total"] == 14
+    assert row["blue"]["current"] == 5 and row["red"]["current"] == 0
+
+
+def test_a_side_the_other_has_filled_up_reads_zero_of_zero():
+    # nine blue fill a ten-seat server: red has no seat left, and that is NOT "no slots"
+    row = _wide_mission(blue_players=9, max_players=10, blue=12, red=12)
+    assert row["blue"]["total"] == 9 and row["red"]["total"] == 0
+    assert row["red"]["reported"], "the mission does report red seats; only the share is gone"
+    cell = site_servers.side(row["red"])
+    assert cell["text"] == "0 / 0" and cell["has_figure"] and cell["share"] == 0.0
+
+
+def test_a_side_holding_more_players_than_its_share_does_not_draw_past_a_full_bar():
+    cell = site_servers.side({"current": 9, "total": 4, "reported": True})
+    assert cell["share"] == 100.0
+
+
+def test_a_server_with_no_max_players_keeps_the_mission_s_own_seat_count():
+    server = _fleet_server("Root-1", players={}, mission=_mission(blue=40, red=40),
+                           settings={"port": 10308})
+    row = site_reads.fleet_live(types.SimpleNamespace(servers=("Root-1",)),
+                                {"Root-1": server})[0]
+    assert row["blue"]["total"] == 40 and row["red"]["total"] == 40
+
+
+def test_the_strip_prints_the_capped_seats(config_dir, fleet):
+    players = {f"b{index}": _player("Blue") for index in range(5)}
+    fleet.servers = ThreadSafeDict({"Root-1": _fleet_server(
+        "Root-1", players=players, mission=_mission(blue=40, red=40),
+        settings={"maxPlayers": 20, "port": 10308})})
+    body = get(build(config_dir)[0], "/fleet").text
+    assert "5 / 19" in body and "0 / 14" in body, "the strip does not print the capped seats"
+
+
+def test_the_detail_headline_never_states_more_slots_than_the_server_holds(config_dir, fleet):
+    fleet.servers = ThreadSafeDict({"Root-1": _fleet_server(
+        "Root-1", players={}, mission=_mission(blue=40, red=40),
+        settings={"maxPlayers": 20, "port": 10308})})
+    prime_live()
+    body = get(build(config_dir)[0], "/fleet/Root-1").text
+    assert "0<span> / 19 " in body, "the headline total is larger than the server's own seats"
+    assert "0<span> / 80 " not in body
+
+
 def test_the_list_answers_a_site_with_no_server_with_its_own_sentence(config_dir, fleet):
     fleet.servers = ThreadSafeDict({})
     page = get(build(config_dir)[0], "/fleet")
@@ -214,6 +285,7 @@ def test_the_detail_page_renders_the_embed_inventory(config_dir, fleet):
     assert page.status_code == 200, page.text[:600]
     body = page.text
     assert "51.83.14.22:10308" in body, "the address is not the node's public ip:port"
+    assert ":6666" not in body, "the process's own bot port was printed as part of the address"
     assert ">Locked<" in body
     assert "A password is required to join" in body, "the lock chip carries no sentence"
     assert "8 of 16" in body and "3 of 8" in body, "the per-side slot usage is missing"

@@ -602,6 +602,45 @@ def clean_mission_list_cache():
 
 
 @pytest.fixture(autouse=True)
+def clean_progress_cache():
+    """``site_reads.pilot_progress`` caches its answer per (site, pilot, period, server set).
+
+    The entry lives for ``PROGRESS_CACHE_TTL`` seconds, which is process state with a window like
+    the mission list above: two tests rendering the same pilot share one entry, so the second would
+    assert against the first test's rows (and a test that stubs the events table away would be
+    served the previous test's payload). Cleared around every test; the module may not be imported.
+    """
+    module = sys.modules.get("services.webservice.site_reads")
+    if module is not None:
+        module.forget_progress_reads()
+    try:
+        yield
+    finally:
+        module = sys.modules.get("services.webservice.site_reads")
+        if module is not None:
+            module.forget_progress_reads()
+
+
+@pytest.fixture(autouse=True)
+def clean_overview_cache():
+    """``site_reads``' overview reads cache their answers for ``OVERVIEW_TTLS``' windows.
+
+    The entries are process state with a window like the caches above: two tests rendering the same
+    site on differently-seeded pools would otherwise be at the mercy of when a pool's ``id`` is
+    handed out again. Cleared around every test; the module may not be imported.
+    """
+    module = sys.modules.get("services.webservice.site_reads")
+    if module is not None:
+        module.forget_overview_reads()
+    try:
+        yield
+    finally:
+        module = sys.modules.get("services.webservice.site_reads")
+        if module is not None:
+            module.forget_overview_reads()
+
+
+@pytest.fixture(autouse=True)
 def isolated_saved_games(tmp_path, monkeypatch, request):
     """The setup commit CREATES and seeds each new instance's ``Saved Games`` folder.
 
@@ -762,3 +801,16 @@ def reset_console_mount_prefix(request):
         yield
     finally:
         mount._PREFIX = saved
+
+@pytest.fixture(autouse=True)
+def _plugin_list_unstated():
+    """The site's loaded-plugin list is PROCESS state; a test that does not state it sees none stated.
+
+    ``PluginManager.load_plugins`` records the list on ``services.webservice.site_pages`` (so a page
+    whose plugin is not loaded stops being offered), and a test that exercises the loader would
+    otherwise leave the *next* test's site missing every plugin-backed page.
+    """
+    site_pages = importlib.import_module("services.webservice.site_pages")
+    site_pages.set_loaded_plugins(None)
+    yield
+    site_pages.set_loaded_plugins(None)

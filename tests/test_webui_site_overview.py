@@ -116,6 +116,10 @@ class StubPool:
         return FIGURES.get(names[0]) if names else None
 
     def answer(self, statement, params):
+        # the catalog probe is not site-scoped, so it answers BEFORE the scope is resolved: a
+        # blanket "no figures" return here would make every table look absent
+        if "to_regclass" in statement:
+            return [{"present": (params or {}).get("name") == "squadrons"}]
         figures = self._figures(params)
         if figures is None:
             return []
@@ -148,8 +152,6 @@ class StubPool:
             return list(self.squadrons)
         if "campaign_points" in statement:
             return []
-        if "to_regclass" in statement:
-            return [{"present": False}]
         return []
 
 
@@ -183,9 +185,14 @@ def bus():
     previous = ServiceRegistry._singletons.get(ServiceBus)
     stub = StubBus()
     ServiceRegistry._singletons[ServiceBus] = stub
+    # the site reads the WEBSERVICE's pool, so this test serves it from the stub bus's own
+    from services.webservice import db_pool
+    previous_pool = db_pool._pool
+    db_pool._pool = types.SimpleNamespace(connection=lambda: stub.apool.connection())
     try:
         yield stub
     finally:
+        db_pool._pool = previous_pool
         if previous is None:
             ServiceRegistry._singletons.pop(ServiceBus, None)
         else:
@@ -597,7 +604,7 @@ def test_the_nav_offers_only_the_pages_this_build_serves(config_dir, bus):
     assert 'href="/"' in nav and ">Overview<" in nav
     for served in ("/rankings", "/players"):
         assert served in nav, f"the nav omits '{served}', whose page this build serves"
-    assert "/squadrons" not in markup, "the nav offers a page this build does not serve"
+    assert 'href="/squads"' in nav, "the site's squadrons entry does not link its own address"
 
 
 def test_the_group_site_nav_links_stay_inside_its_prefix(config_dir, bus):
@@ -1350,7 +1357,8 @@ def test_a_rendered_page_numbers_its_sections_01_to_05_with_the_squadrons_sectio
 
     markup = overview_markup(config_dir)
     assert "<h2>The squadrons</h2>" in markup
-    assert "The squadrons that fly here." in markup, "the section's intro is not printed"
+    assert "Every squadron, ranked by the campaign points its pilots have earned here." in markup, \
+        "the section's intro is not printed"
     assert "5th Guards" in markup
     assert "Bar length is the squadron’s points against the leader’s" not in markup, \
         "the panel still explains how its bars are scaled"
@@ -1367,7 +1375,7 @@ def test_the_rendered_page_carries_nothing_of_the_squadrons_section_when_it_does
     markup = overview_markup(config_dir)
     # no heading, no intro, no note — and no points label left behind
     assert "<h2>The squadrons</h2>" not in markup
-    assert "The squadrons that fly here" not in markup
+    assert "ranked by the campaign points its pilots have earned here" not in markup
     assert "No squadron has a member who flew" not in markup
     assert "Campaign points" not in markup
     assert "5th Guards" not in markup
@@ -1626,11 +1634,17 @@ def rendered(tmp_path_factory):
     (config / "servers.yaml").write_text(SERVERS_YAML, encoding="utf-8")
 
     previous = ServiceRegistry._singletons.get(ServiceBus)
-    ServiceRegistry._singletons[ServiceBus] = StubBus()
+    stub = StubBus()
+    ServiceRegistry._singletons[ServiceBus] = stub
+    # the site reads the WEBSERVICE's pool, so this render serves it from the stub bus's own
+    from services.webservice import db_pool
+    previous_pool = db_pool._pool
+    db_pool._pool = types.SimpleNamespace(connection=lambda: stub.apool.connection())
     try:
         app, _ = build(config)
         document = {"overview": page_markup(app, "/"), "leaderboard": page_markup(app, "/rankings")}
     finally:
+        db_pool._pool = previous_pool
         if previous is None:
             ServiceRegistry._singletons.pop(ServiceBus, None)
         else:
@@ -1759,3 +1773,4 @@ def test_the_overview_prints_no_withheld_inventory_and_keeps_its_standings_table
     assert 'id="servers"' not in markup, "the server table is back as a positive control"
     for fragment in WITHHELD_FRAGMENTS:
         assert fragment not in markup, f"{fragment!r} is printed on the site overview"
+

@@ -214,7 +214,30 @@ class DDTransformer(app_commands.Transformer):
             return utils.dms_to_dd(str(value))
 
 
+def fog_preset_options(presets: dict) -> list[discord.SelectOption]:
+    """Every manual fog preset of *presets*, one option each, in the file's own order.
+
+    The option's VALUE is its label (the preset's name), which is what the command resolves the
+    picked preset with. Nothing is cut here: the pick pages what this returns.
+    """
+    return [
+        discord.SelectOption(label=k)
+        for k, v in presets.items()
+        if not v.get('hidden', False) and v.get('fog') and
+           (v['fog'].get('mode', None) == 'manual' or all(isinstance(y, int) for y in v['fog'].keys()))
+    ]
+
+
 class Mission(Plugin[MissionEventListener]):
+
+    #: The tables ``prune()`` deletes from: the missions themselves, plus the two tables whose
+    #: ``mission_id`` foreign key is ``ON DELETE CASCADE`` (``userstats.statistics`` and
+    #: ``missionstats.missionstats``). That one ``DELETE`` can therefore empty a multi-gigabyte table.
+    PRUNE_RELATIONS = (
+        "missions",
+        "statistics",
+        "missionstats",
+    )
 
     def __init__(self, bot: DCSServerBot, listener: Type[MissionEventListener] = None):
         super().__init__(bot, listener)
@@ -265,6 +288,7 @@ class Mission(Plugin[MissionEventListener]):
         await conn.execute(f"""
             DELETE FROM missions WHERE mission_end < (DATE(now() AT TIME ZONE 'utc') - %s::interval)
         """, (f'{days} days', ))
+        await self.analyze_relations(conn, *self.PRUNE_RELATIONS)
         self.log.debug('Mission pruned.')
 
     async def update_ucid(self, conn: psycopg.AsyncConnection, old_ucid: str, new_ucid: str) -> None:
@@ -1023,33 +1047,26 @@ class Mission(Plugin[MissionEventListener]):
                 _('No presets available, please configure them in {}.').format(presets_file), ephemeral=True)
             return
         try:
-            options = [
-                discord.SelectOption(label=k)
-                for k, v in presets.items()
-                if not v.get('hidden', False) and v.get('fog') and
-                   (v['fog'].get('mode', None) == 'manual' or all(isinstance(y, int) for y in v['fog'].keys()))
-            ]
+            options = fog_preset_options(presets)
         except AttributeError:
             await interaction.response.send_message(
                 _("There is an error in your {}. Please check the file structure.").format(presets_file),
                 ephemeral=True)
             return
-        if len(options) > 25:
-            self.log.warning("You have more than 25 presets created, you can only choose from 25!")
-        elif not options:
+        if not options:
             await interaction.response.send_message(_("There is no manual fog preset in your {}").format(presets_file),
                                                     ephemeral=True)
             return
 
-        # select a preset
-        view = PresetView(options[:25], multi=False)
+        # select a preset — the pick pages every preset, so there is no 25-preset ceiling
+        view = PresetView(options, multi=False)
         if interaction.response.is_done():
             msg = await interaction.followup.send(view=view, ephemeral=ephemeral)
         else:
             await interaction.response.send_message(view=view, ephemeral=ephemeral)
             msg = await interaction.original_response()
         try:
-            if not await view.wait() and view.result is not None:
+            if not await view.wait() and view.result:
                 fog = utils.get_preset(self.node, view.result[0], presets_file)['fog']
                 fog.pop('mode', None)
                 await server.send_to_dcs_sync(
@@ -1786,10 +1803,14 @@ class Mission(Plugin[MissionEventListener]):
             old_screens = await player.getScreenshots()
             await player.makeScreenshot()
             timeout = 30 if server.node.locals.get('slow_system', False) else 10
+            fresh: list[str] = []
             for i in range(1, timeout):
                 await asyncio.sleep(1)
                 new_screens = await player.getScreenshots()
-                if len(new_screens) > len(old_screens):
+                # the NEW file is the list difference, never a position: DCS owns the order of
+                # ``screens`` and a late capture from an earlier request is still listed
+                fresh = [screen for screen in new_screens if screen not in old_screens]
+                if fresh:
                     break
             else:
                 await msg.edit(content=_("Timeout while waiting for screenshot!"))
@@ -1797,7 +1818,7 @@ class Mission(Plugin[MissionEventListener]):
         except (TimeoutError, asyncio.TimeoutError):
             await msg.edit(content=_("Timeout while waiting for screenshot!"))
             return
-        key = new_screens[-1]
+        key = fresh[-1]
         # DCS 2.9.11+
         if 'screenshots' not in key:
             key = '/screenshots/' + key

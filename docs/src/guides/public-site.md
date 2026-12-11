@@ -21,18 +21,166 @@ site named `root`, which is served at `/` when enabled.
 | `<site>/rankings` | The leaderboard: pilots ranked by one chosen metric, filterable by server and period, every column a sort |
 | `<site>/players` | Pilot search: a name search with paging, one row per pilot, each linking to the profile |
 | `<site>/player/<ucid>` | One pilot's profile: totals, airframes, the servers they flew, and their other UCIDs if one Discord account links several |
+| `<site>/squads` | The squadron list: the squadrons that fly on this site's servers, in the layout the site chose |
+| `<site>/squads/<id>` | One squadron's page: its roster, its figures and where its credits come from |
+| `<site>/fleet` | The server list: one row per server of this site, up first, each row its state, mission, address, slots and clocks |
+| `<site>/fleet/<name>` | One server's page: how to join, its mission, its weather, the limits it enforces, its weekly schedule, its extensions and its versions. `<name>` is the server's name as one percent-encoded path segment |
+| `<site>/fleet.json` | The fleet's live cells, as JSON (see [The Servers pages](#the-servers-pages)) |
+| `<site>/carrier` | The carrier board: one row per pilot and one column per trap, with the grade legend. Served only where the site's menu links to it (see [The Carrier pages](#the-carrier-pages)) |
+| `<site>/carrier/<ucid>` | One pilot's carrier record: their totals, the six badges and their trap list |
+| `<site>/carrier/trap/<id>` | One pass's trap sheet, as a PNG — served only to the signed-in pilot who flew it |
 | `<site>/me` | The signed-in visitor's own statistics — the same figures the profile already shows, reached from the shell's own chip |
 | `<site>/search.json` | The search box's suggestions, as JSON (see [Read the numbers from the API](#read-the-numbers-from-the-api)) |
 | `<site>/language` | The language switch (see [Carry the language](#carry-the-language)) |
 | `<site>/theme.css` | The site's palette sheet, when one of `theme.preset`, `theme.sheet` or `theme.expert` is declared |
 | `<site>/logo.png` | The site's own logo, when `branding.logo` declares a raster image |
 
-Two addresses do **not** exist, and the site is deliberate about both:
+One address does **not** exist, and the site is deliberate about it:
 
 - `<site>/console` is not a site page: the Command Center is at `/console` while a site owns the
   root, and a visitor the console would refuse gets its refusal, not a public page.
-- `squadrons` is a nav id with no page in this build: the id is refused nothing at configuration
-  time, but it renders no menu entry and `<site>/squads` answers `404`.
+
+## The Squadrons pages
+
+`<site>/squads` is the squadron list and `<site>/squads/<id>` is one squadron's page. `<id>` is the
+squadron's own identity in the database, not its name, so renaming a squadron keeps its address. A
+squadron is on a site when at least one of its pilots has flown on one of that site's servers, and
+its member count is those pilots only; a squadron with no pilot on the site's servers is not served,
+and its address answers the site's not-found page.
+
+The list page presents the same standings as **cards** or as a **table**. The choice is per site. In
+the console it is Settings → **Public site** → the site → the *Pages* block, the *Cards / List* pair;
+in the file it is the `layout` key:
+
+```yaml
+layout:
+  squadrons: cards      # or: list; absent means cards
+```
+
+The layout changes the presentation only — no figure moves, no address changes and no link appears.
+
+The table layout ranks by campaign points, squadron rating or members, and can be narrowed to one of
+the site's servers. The rating is not server-scoped: the competitive plugin holds one rating per
+pilot and carries no server column, so narrowing the server leaves the squadron's rating unchanged.
+
+One squadron's page shows its members, its playtime, its squadron rating and its sorties; its roster
+with each pilot's sorties, playtime and K/D; and the split of the squadron's credits across its
+pilots.
+
+## The Servers pages
+
+`<site>/fleet` is the server list and `<site>/fleet/<name>` is one server's page. The nav entry's
+label reads *Servers*, and its address is `/fleet`, never `/servers`: the legacy REST surface claims
+`/servers` on the same application, and a site page is a lower-priority route, so `/fleet` keeps the
+two apart. The build serves the `servers` page, and the default `nav` list already names it — a site
+that wants that entry reordered or removed declares its own `nav:` list.
+
+The list shows one full-width strip per server of the site, the running ones first and then by name.
+Each strip carries the server's state with its live mark, its name — with a *Locked* chip when it
+requires a password — its mission and map, its address, the two coalitions' slot usage and the two
+clocks (*Runtime* and *Restart in*). The whole strip is the link to the server's page. A server that
+is not running keeps its row, marked as off. The header carries two live figures — *N of M up* and
+*N pilots in the air* — and the count of servers. A site with no server states that in one sentence.
+
+One server's page gathers what that server reports:
+
+| Block | What it shows |
+|:------|:--------------|
+| How to join | The address; whether a password is required (*Locked* / *Open*), its value printed only when the server's `show_web_passwords` is on; the Blue and Red slot usage, or the coalition note when seats are assigned by role |
+| Mission | The mission's name and map, its date and time, its runtime and the time to the next restart |
+| Weather | A cached live read (300 s): temperature, QNH, clouds, visibility and the wind at ground, low and high |
+| Client limits | The switches the server enforces, or one sentence when none is in force |
+| The weekly schedule | One row per period with its seven day cells and the legend; the block is absent when there is no schedule to draw |
+| Extensions | A cached live read (300 s): one tile per extension with its version and its own rows, and a chip for any credential line withheld |
+| Version | The DCS version, the bot version and when the page last read |
+
+The weather and extensions blocks are cached reads from the game server, labelled as such; a block
+with nothing to read states that in one sentence instead of drawing empty instruments. The weekly
+schedule is the scheduler's own configuration, so a stopped server keeps it. A name that is not this
+site's server answers this site's not-found page, never another site's server.
+
+`<site>/fleet.json` is the JSON the list page repaints from: the same live cells the strips carry —
+the state, the players, the mission, the clocks and the slot usage — read from the process's own
+registry with no database query and no RPC, so the page may poll it as often as it likes.
+`?server=<name>` narrows it to one server of the site and adds the state of that server's cached live
+read.
+
+A side's seat count is what that coalition can still fill, not the mission's raw slot count: it is
+the mission's own `num_slots_blue` / `num_slots_red`, capped at the seats the server admits
+(`maxPlayers` less the bot's observer slot) and reduced by the players the other coalition already
+holds, since every player on one side is one seat fewer on the other. A side the other has filled up
+reads `0 / 0`; a server that states no `maxPlayers` keeps the mission's count unchanged.
+
+## The Carrier pages
+
+`<site>/carrier` is the carrier board, `<site>/carrier/<ucid>` is one pilot's carrier record and
+`<site>/carrier/trap/<id>` is one pass's trap sheet, answered as a PNG. All three read the
+GreenieBoard plugin's data for this site's servers.
+
+The page is **off unless the site puts it in its menu**. In the console it is Settings → **Public
+site** → the site → the *Menu* block, the **Carrier** row; in the file it is one id in `nav`:
+
+```yaml
+nav: [overview, leaderboard, carrier, players, servers]
+```
+
+The menu tick is the only control — there is no separate page switch. A page a site's bar links to is
+served at its address; a page it does not link to answers the site's not-found page, so a site that
+never wants the carrier board simply leaves the row unticked. It is **on the bar as soon as the row
+is ticked and the page is saved**, with no restart.
+
+The page also needs the **GreenieBoard plugin**. On an installation that does not load it there is no
+carrier data at all, so the entry is not drawn and the console offers no row for it: a site's stored
+tick is kept as it was and takes effect again when the plugin is loaded.
+
+### The board
+
+The board's x-axis is **the number of traps**, not a calendar: one row per pilot and one column per
+pass, numbered 1, 2, 3 … from the left, column *n* being a pilot's n-th pass on these servers. The
+grid is capped at **20 columns** so it never needs a horizontal scrollbar: a longer history stops at
+trap 20 instead of pushing the board sideways. A pilot with fewer passes leaves the cells at the end
+blank, and each cell's tooltip gives the day the pass was flown. The board lists the **top 50
+pilots**, ranked first. Every figure and the ranking cover the pilot's WHOLE record on these
+servers.
+
+The four readouts above it count the traps on these servers, the pilots qualified, the perfect passes
+and the night traps. A cell holds the one pass it stands for, as a 16px tile coloured by grade, and a
+night pass carries a dot. The grade legend sits under the grid: each grade, its colour and the points
+it earns, then the night-pass mark.
+
+A pilot is **ranked once they have at least 5 traps on these servers**; the others follow, marked
+*unranked*, however good their average — the floor keeps a handful of lucky passes from topping the
+board.
+
+### One pilot's record
+
+`<site>/carrier/<ucid>` gathers one pilot's whole history on these servers: the totals (traps,
+perfect passes, night traps, the average points and the newest trap), the six badges and the trap
+list — newest first, each pass with its time, airframe, grade, wire, night mark, points and the LSO's
+remark.
+
+| Badge | Earned at |
+|:------|:----------|
+| First trap | 1 trap |
+| Century | 100 traps |
+| Perfect pass | 1 perfect pass |
+| Night qual | 10 night traps |
+| Every wire | wires 1, 2, 3 and 4 each caught once |
+| Clean fifty | 50 passes in a row without a cut |
+
+A pilot with no trap on this site's servers answers the site's not-found page. The public record
+draws no trap sheet and links to none.
+
+### Your own page
+
+`<site>/me` carries a Carrier section with the signed-in pilot's own traps and their trap sheets. It
+is rendered only when the GreenieBoard plugin's data exists — no `traps` table, no section — and it
+is the viewer's own: no other pilot's passes ever appear on it.
+
+A trap sheet is **private**. `<site>/carrier/trap/<id>` answers the PNG only for the signed-in pilot
+who flew the pass, on this site's servers; every other request — an anonymous visitor, another pilot,
+another site, a pass with no sheet — answers the site's not-found page, so the address never confirms
+a trap id.
 
 ## Turning it on
 
@@ -52,7 +200,8 @@ sites:
 ```
 
 `root: {}` is the smallest valid block: the site with no group token, served at `/`, showing the
-servers that declare no `managed_by`, every page id in the menu and the shipped look. `root:` with
+servers that declare no `managed_by`, the default menu (every page id except the optional entries)
+and the shipped look. `root:` with
 nothing under it is YAML `null` and is refused (`sites.root: must be a map (the site's own block)`) —
 write the braces.
 
@@ -128,15 +277,29 @@ Admin's.
 | `enabled` | boolean | `true` | Whether the site is served at all. `false` keeps the block but registers no route, so the site owns no address — a switched-off root site does not move the console (see the warning under [Turning it on](#turning-it-on)). |
 | `branding` | map | none | [Title, logo and footer](#branding). |
 | `theme` | map | none | [Palette overrides](#theme). |
-| `nav` | list of ids | `[overview, leaderboard, squadrons, players]` | The menu entries, in order. Known ids: `overview`, `leaderboard`, `squadrons`, `players`. A single string is refused (it would iterate as characters). |
+| `nav` | list of ids | `[overview, leaderboard, players, servers]` | The menu entries, in order — and the ONLY control over a page, because a page is served where its entry is. Known ids: `overview`, `leaderboard`, `carrier`, `players`, `squadrons`, `servers`, `replays`. `carrier`, `squadrons` and `replays` are **optional entries**: a site that names no `nav` leaves them out, so they appear only where the owner ticks them — and `servers` keeps its place at the end. An id the bar does not name answers the site's not-found page. A single string is refused (it would iterate as characters). |
 | `tiles` | list of ids | `[active_week, online_now, playtime_total, avg_session, peak_hour]` | Known ids: `active_week`, `online_now`, `playtime_total`, `avg_session`, `peak_hour`. See the note below — this key is validated but nothing renders from it yet. |
 | `lang` | string | `en` | The language the site renders in when a visitor has chosen none. Must be a language that has a `webui` catalog, otherwise the block is refused. |
 | `character` | string | `pvpve` | The kind of community the site is: exactly `pvp`, `pve` or `pvpve`. It decides which figures a page **leads** with — never which figures exist. See [the community's character](#the-communitys-character). |
+| `layout` | map | `cards` | The presentation of a page that offers more than one. The one page id is `squadrons`, accepting `cards` or `list`. See [The Squadrons pages](#the-squadrons-pages). |
+| ~~`pages`~~ | map | — | **Retired.** It named the one page a site had to switch on; the menu tick decides that now. A file that still carries it loads, and the log says the key was ignored. |
 
 A typo is never silent: an unknown key, a non-list `nav` or `tiles`, an unknown id, an unknown
-`character`, a duplicate or non-URL-safe slug, a `theme` block that names two palettes, or a
+`character`, a `layout` value a page does not offer, a duplicate or non-URL-safe slug, a `theme`
+block that names two palettes, or a
 `group_role` no server names all raise at startup and stop the web UI from installing. The message
 names the offending key.
+
+!!! note "A long menu takes a second row"
+    The top bar holds the site's name, the menu, the pilot search and the visitor's own controls on
+    one line. A menu of **six entries or more** no longer fits beside them, so the menu moves to a
+    row of its own, at every window width, on its own band with the current page marked by a gold
+    tab. Nothing leaves the page and nothing is cut off; the bar is taller by that one row. A site
+    with four or five entries keeps the single line, with the same gold tab on the current page.
+
+    The **Pilots** page carries that same search box again under its title, submitting the same
+    address with the same suggestions: a visitor who came to that page to find a pilot does not have
+    to look back up at the bar.
 
 !!! note "`tiles` changes nothing yet"
     `tiles:` is parsed, validated against the five ids and carried on the site, but no page reads it
@@ -162,15 +325,15 @@ Group-1:
 ```
 
 ```yaml
-# config/services/webservice.yaml
-DEFAULT:
-  frontend: true
-  sites:
-    root: {}                                      # servers with no managed_by
-    guards:
-      slug: guards
-      group_role: "5th Guards"                    # served at /guards
+# config/site.yaml
+sites:
+  root: {}                                      # servers with no managed_by
+  guards:
+    slug: guards
+    group_role: "5th Guards"                    # served at /guards
 ```
+
+`frontend: true` stays in `config/services/webservice.yaml`; the sites themselves live in `config/site.yaml`.
 
 Two consequences worth knowing before a report looks like a defect:
 
@@ -178,6 +341,30 @@ Two consequences worth knowing before a report looks like a defect:
   shows" is usually the rule working.
 - A `managed_by` written as a scalar (`managed_by: 5th Guards`) is read as a one-element list, with
   one warning naming the server. Write it as a list.
+
+### A hidden server
+
+`servers.yaml` also decides which servers the public listings leave out. A server block may carry
+`hidden: true`:
+
+```yaml
+# config/servers.yaml
+Secret Ops:
+  port: 10308
+  hidden: true
+```
+
+A hidden server belongs to no site, so it is absent from every page a site serves — the fleet list
+and the one-server page, the overview, the leaderboard, the players page, the radar map and the
+replays library. Two listings outside the site follow the same rule: the REST API's `GET /servers`
+and the DCS and DCS-SRS update announcements name visible servers only.
+
+Management is unaffected. The console (the fleet, the dashboard, the server page and the Site
+settings card) and the Discord commands and their server pickers still read the server, and its own
+status embed is unchanged.
+
+The key is inherited from `DEFAULT` and defaults to `false`, so an installation that never sets it
+lists every server as before.
 
 ### A site with no servers
 
@@ -215,11 +402,10 @@ The leaderboard's default metric does **not** follow the character in this build
 choice always wins there, and the default stays the site's own.
 
 ```yaml
-# config/services/webservice.yaml
-DEFAULT:
-  sites:
-    root:
-      character: pve        # a PvE community: targets and airframe hours lead
+# config/site.yaml
+sites:
+  root:
+    character: pve        # a PvE community: targets and airframe hours lead
 ```
 
 ## Branding
@@ -357,37 +543,43 @@ the installation root: the schema's example spells `config/site/crest.png`, whic
 Two files: the site's block and its crest beside it.
 
 ```yaml
+# config/site.yaml
+sites:
+  guards:
+    slug: guards
+    group_role: "5th Guards"
+    branding:
+      title: 5th Guards
+      logo: site/crest.png
+      footer_links:
+        - {label: Imprint, href: /imprint}
+        - {label: Discord, href: "https://discord.gg/example"}
+    theme:
+      expert: |
+        --ground: #10141c;
+        --stage: #0b0f15;
+        --band: #1b2230;
+        --panel: #161d29;
+        --panel-2: #1d2534;
+        --line: #2b3648;
+        --line-2: #3d4a60;
+        --fg: #eef2f8;
+        --fg-2: #ccd4e0;
+        --fg-3: #a3aebf;
+        --brass: #6ea8ff;
+        --brass-hi: #9cc4ff;
+        --brass-dim: #3f6ea8;
+        --brass-wash: rgba(110, 168, 255, .12);
+    lang: en
+    character: pvp
+```
+
+The site also needs the web UI installed, which is a different file:
+
+```yaml
 # config/services/webservice.yaml
 DEFAULT:
   frontend: true
-  sites:
-    guards:
-      slug: guards
-      group_role: "5th Guards"
-      branding:
-        title: 5th Guards
-        logo: site/crest.png
-        footer_links:
-          - {label: Imprint, href: /imprint}
-          - {label: Discord, href: "https://discord.gg/example"}
-      theme:
-        expert: |
-          --ground: #10141c;
-          --stage: #0b0f15;
-          --band: #1b2230;
-          --panel: #161d29;
-          --panel-2: #1d2534;
-          --line: #2b3648;
-          --line-2: #3d4a60;
-          --fg: #eef2f8;
-          --fg-2: #ccd4e0;
-          --fg-3: #a3aebf;
-          --brass: #6ea8ff;
-          --brass-hi: #9cc4ff;
-          --brass-dim: #3f6ea8;
-          --brass-wash: rgba(110, 168, 255, .12);
-      lang: en
-      character: pvp
 ```
 
 The `expert` value is the body of the sheet: the server wraps it in `:root { … }` and serves it at
@@ -396,7 +588,9 @@ The `expert` value is the body of the sheet: the server wraps it in `:root { …
 
 ```
 config/
-├── services/webservice.yaml
+├── site.yaml
+├── services/
+│   └── webservice.yaml
 └── site/
     └── crest.png
 ```
@@ -433,10 +627,11 @@ site is anonymous, so a plain `<a href>` is enough.
 
 ### Put it in a frame
 
-The service sends no frame-blocking header. Verified on a live response: an `X-Frame-Options`
-header is absent, no `Content-Security-Policy` with `frame-ancestors` is sent, and the only headers
-the page carries are `content-type` and `vary: Cookie`. So an `<iframe>` renders the site inside
-your own page.
+The service sends no `X-Frame-Options` header, and its one `Content-Security-Policy` direction is
+`frame-ancestors`: a site that declares no `embed:` block answers `frame-ancestors 'self'`, so only
+its own origin may frame it and a plain `<iframe>` from your domain is refused by the browser. To
+frame a site from your own domain, declare that domain in the site's `embed:` block — see
+[Embedding a site on another website](#embedding-a-site-on-another-website), below.
 
 ```html
 <div style="position:relative;width:100%;aspect-ratio:16/10">
@@ -451,19 +646,21 @@ The wrapper is what makes it responsive: `aspect-ratio` gives the frame a height
 width, and the absolutely positioned iframe fills it. `title` is the accessible name a screen
 reader announces; `loading="lazy"` keeps the frame from fetching until it is scrolled near.
 
-Two limits come with a frame, and neither is a bug:
+Two limits come with a hand-written frame, and neither is a bug:
 
 - **The site's own top bar comes with it** — brand, menu, search, language pill and the sign-in
-  chip, 72 px tall inside the frame. To embed just a table, use the API below instead.
+  chip, 72 px tall inside the frame. The embed widget below removes the chrome.
 - **A fixed-height frame cannot grow with the page.** The site is one scrolling document; an iframe
-  is a window of a fixed size onto it, so the reader scrolls twice. Size the frame for the content
-  you expect to be looked at, not for the whole page.
+  is a window of a fixed size onto it, so the reader scrolls twice. The embed widget below resizes
+  the frame to its content, so size a hand-written frame for the content you expect to be looked at,
+  not for the whole page.
 
 ### Read the numbers from the API
 
-The public site itself has no JSON twin for its pages. Exactly one JSON address exists on it —
-`<site>/search.json` — and the overview, the leaderboard, the pilots page and the profile have no
-JSON form at all. A site that wants the numbers in its own layout reads them from the REST API,
+The public site itself has no JSON twin for its pages. Exactly two JSON addresses exist on it —
+`<site>/search.json` (the search box's suggestions) and `<site>/fleet.json` (the fleet's live cells)
+— and the overview, the leaderboard, the pilots page, the profile, the squadrons pages and the server
+pages have no JSON form at all. A site that wants the numbers in its own layout reads them from the REST API,
 which is the surface that answers JSON:
 
 ```bash
@@ -553,6 +750,92 @@ and `next`:
   console path or another site's prefix — lands on the site's root instead.
 - The address is `<site>/language`, so the root site's switch is the installation's fixed
   `/language`, which is the same route with the same cookie.
+
+## Embedding a site on another website
+
+A client's site can appear inside a page you already run: one live page of the site, with the site's
+own chrome — top bar, menu, search box, language pill, sign-in chip and footer — removed, so only the
+page's content shows. The page keeps querying its own live data; nothing is copied.
+
+### The permission, in the site's block
+
+A site is framed by another origin only after the site declares that origin. The block lives in
+`config/site.yaml`, the file the **Public site** page owns:
+
+```yaml
+# config/site.yaml
+sites:
+  group1:
+    slug: group1
+    group_role: "5th Guards"
+    embed:
+      origins: ["https://5thguards.example"]
+```
+
+`embed.origins` is the list of origins allowed to frame this site. `origins:` is required and must
+name at least one origin — an `embed:` block that names none, an empty list and a missing `origins:`
+are all refused at startup. To declare no embedding, remove the whole `embed:` key. The same key is
+offered on the site's card; see [In the console](#in-the-console).
+
+!!! note "The block's legacy home"
+    The same `sites:` block is still read from `DEFAULT:` in `config/services/webservice.yaml` while
+    `config/site.yaml` does not exist — the legacy home described under
+    [Turning it on](#turning-it-on).
+
+### What the browser enforces
+
+One `Content-Security-Policy` direction decides who may frame a site: `frame-ancestors`. A site that
+declares `embed.origins` answers `frame-ancestors 'self' <its origins>`; a site that declares none
+answers `frame-ancestors 'self'`, so only its own origin may frame it. No `X-Frame-Options` header is
+sent — it cannot name a per-site origin list, and `SAMEORIGIN` would block every customer's domain.
+
+Each origin is written into that direction **verbatim**, which is why it must be a bare origin: a
+browser matches the framing page's origin as one string — scheme, host and port — so a value carrying
+a path, a query or a trailing slash never matches and the frame stays blocked. Write
+`https://5thguards.example`, never `https://5thguards.example/leaderboard`.
+
+### The two lines to paste
+
+One element and one script, wherever the widget should appear on the host page:
+
+```html
+<div data-dcssb="https://host/group1/leaderboard" data-theme="light"></div>
+<script src="https://host/static/embed.js" defer></script>
+```
+
+The div names the page; the script, loaded once, builds and drives every widget on the page.
+
+| Attribute | On | Meaning |
+|:----------|:---|:--------|
+| `data-dcssb` | the div | The address of the page to show, e.g. `https://host/group1/leaderboard`. `embed.js` adds `?embed=1` itself, keeping any query the address already carries. |
+| `data-theme` | the div | `light` or `dark`; absent keeps the page's own theme. |
+| `data-height` | the div | The frame's starting height in pixels; absent means `420`. |
+| `data-title` | the div | The frame's accessible name; absent means the host name. |
+| `src` | the script | `https://host/static/embed.js`, with `defer`. |
+
+`embed.js` builds the iframe, follows the window's width changes and resizes each frame to the height
+that frame reports, so a reader scrolls the host page once instead of a fixed frame twice. One page
+may carry several widgets; the script binds its listeners once however many times it is loaded.
+
+### What an embed may show
+
+- **Public pages only.** The embed mode serves the site's public pages. The viewer's own pages —
+  `/me`, its AAR download, a private trap sheet, the squadron apply/withdraw/manage doors — answer
+  the site's not-found page under `?embed=1`, exactly as they do for any visitor who may not open
+  them.
+- **One whole page per frame.** An embed is one page of the site with its chrome removed. There is
+  no block-level snippet — no lone table, server strip or board — to drop into your own markup.
+- **The menu still decides.** A page exists where the site's `nav` links to it, so an embed of a page
+  the menu does not offer answers the site's not-found page, like a direct visit.
+- **The attribution stays.** An embedded page keeps its `Powered by DCSServerBot` footer; no key
+  removes it.
+
+### In the console
+
+Settings → **Public site** → the site → the **Embedding** block. One block per site: a tick,
+*Allow other websites to embed this site*, and one editable row per origin. The tick decides whether
+the `embed:` block exists at all and the rows are its `origins`; unticking the box removes the whole
+key. A value shown is a value editable in place.
 
 ## Gotchas
 

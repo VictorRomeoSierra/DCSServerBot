@@ -1,14 +1,16 @@
 """The Nodes page: every node in the cluster, in full.
 
 One of the two CLUSTER lists (see :mod:`services.webservice.pages.lists`): the mockups' role model
-gives a DCS member the read-only Operations lists but not the cluster ones, so this page declares
-the narrower pair — a DCS member is not offered the link and the route refuses them.
+gives a DCS member the read-only Control lists (servers, players, bans) but not the node ones, so
+this page declares the narrower pair — a DCS member is not offered the link and the route refuses
+them.
 
 WHO READS IT, IN FULL: ``Admin``/``DCS Admin`` through a role, and a MANAGER through its scope
 (``scope_grants``) — scoped to the nodes that carry their servers. **Reading** the list is that
-wide; **operating** a node is not: the five writes below are declared with ``NODE_ROLES``
-(``Admin`` only) and carry no scope grant, because they take every server on the node out of
-service.
+wide; **operating** a node is not: the writes below are declared with ``NODE_ROLES`` (``Admin``
+only) and carry no scope grant, because they act on the MACHINE rather than on a set of servers —
+the lifecycle trio ends or restarts the bot process on it, the power pair stops or releases the
+servers it carries, and the DCS update stops them all for the install.
 
 WHAT A ROW OFFERS:
 
@@ -95,11 +97,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
+
+from core.http_names import content_disposition
 
 from .. import i18n, mount, permissions, readmodels
 from ..readmodels import dcslog as dcs_log
@@ -122,13 +125,13 @@ NODES_ROLES: tuple[str, ...] = lists_page.CLUSTER_ROLES
 NODES_TABLE = "nodes"
 NODES_TITLE = i18n._("Nodes")
 NODES_LEAD = i18n._("Every node in the cluster, with the instances and servers it carries. Acting "
-                    "on a node takes every server on it down with it, so check the servers before "
-                    "you act.")
+                    "on a node restarts or ends the bot on it — its DCS servers keep running, and "
+                    "taking servers offline is the control that stops them.")
 NAV_LABEL = i18n._("Nodes")
 
 PAGE = lists_page.ListPage(table=NODES_TABLE, path=NODES_PATH, capability=NODES_CAPABILITY,
                            roles=NODES_ROLES, title=NODES_TITLE, lead=NODES_LEAD,
-                           nav_label=NAV_LABEL, group="Cluster", glyph="hex",
+                           nav_label=NAV_LABEL, group="Control", glyph="hex",
                            scope_grants=True, writes=True, live=True)
 
 #: THE NODE LOG DOWNLOAD's route — one literal TEMPLATE path (``{node}`` is one path segment, the
@@ -179,8 +182,6 @@ NODE_LOG_PERMISSION_SENTENCE = i18n._("Node '{node}' could not read its own log 
 NODE_LOG_TIMEOUT_SENTENCE = i18n._("Node '{node}' did not answer in time, so its log was not read.")
 NODE_LOG_HANDOVER_SENTENCE = i18n._("Node '{node}' could not hand over its log ({error}).")
 NODE_LOG_FAILURE_SENTENCE = i18n._("Node '{node}' answered with a failure code instead of its log.")
-
-_UNSAFE_FILENAME = re.compile(r"[^A-Za-z0-9._-]+")
 
 
 def log_download_path(node_name: str) -> str:
@@ -321,12 +322,6 @@ def _reachable_node(source, node_name: str):
     return found
 
 
-def _safe_filename(name: str) -> str:
-    """``dcssb-<node>.log`` as a SAFE download filename: config data must not shape a header."""
-    cleaned = _UNSAFE_FILENAME.sub("_", readmodels.text(name)).strip("._")
-    return cleaned or "node.log"
-
-
 def add_log_download_route(router: APIRouter) -> APIRouter:
     """Add THE node-log download route (``GET``) — the row's one READ control.
 
@@ -389,7 +384,7 @@ def add_log_download_route(router: APIRouter) -> APIRouter:
                                 f"one download.")
         return Response(content=payload, media_type=LOG_DOWNLOAD_MEDIA_TYPE,
                         headers={"Content-Disposition":
-                                 f'attachment; filename="{_safe_filename(path.name)}"'})
+                                 content_disposition(path.name, "node.log")})
 
     return router
 

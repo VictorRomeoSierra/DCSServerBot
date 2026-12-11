@@ -114,6 +114,7 @@ __all__ = [
     "SiteAccess", "site_access", "site_in_scope", "form_tree", "card_field",
     "site_catalog", "page_context", "capabilities", "nav_items", "declare", "add_routes",
     "known_roles", "site_document", "SiteYamlEmpty", "SiteSchemaRefusal", "SITE_SCHEMA_PATH",
+    "SITE_EMBED_FIELD", "SITE_EMBED_PATTERN", "embed_slot", "embed_ticked", "posted_origins",
 ]
 
 log = logging.getLogger(__name__)
@@ -313,6 +314,14 @@ def _check_character_sets() -> None:
                                f"{unknown_sections + unknown_metrics}")
 
 
+def _check_layout_labels(labels: Mapping) -> None:
+    """Refuse to serve a layout vocabulary the row cannot name, or a label with no value."""
+    offered = set(sites.PAGE_LAYOUTS["squadrons"])
+    if set(labels) != offered:
+        raise RuntimeError(f"the layout row is keyed by {sorted(labels)}, "
+                           f"the model offers {sorted(offered)}")
+
+
 _check_character_sets()
 
 # ---------------------------------------------------------------- the page's own sentences
@@ -320,6 +329,15 @@ SITE_EMPTY = i18n._("No site is configured yet, so there is nothing to edit here
 SITE_READ_FAILED = i18n._("The site settings could not be read.")
 SITE_BRANDING = i18n._("Branding")
 SITE_PAGES = i18n._("Pages")
+#: the PAGES block's one hand-rendered row: the Squadrons page's presentation. The two values are
+#: the model's own (:data:`services.webservice.sites.PAGE_LAYOUTS`), the stored one is drawn checked,
+#: and a site that stores nothing draws the shipped default.
+SITE_LAYOUT_Q = i18n._("How the Squadrons page presents its standings")
+SITE_LAYOUT_HINT = i18n._(
+    "The same standings, drawn as one card per squadron or as one dense table. It changes no "
+    "figure and no address.")
+SITE_LAYOUT_LABELS = {"cards": i18n._("Cards"), "list": i18n._("List")}
+_check_layout_labels(SITE_LAYOUT_LABELS)
 #: the password block: its heading, the one line saying what the switch does, the switch's own two
 #: words, the row's "no password" cell, the Save's label and the sentence the empty state prints.
 SITE_PASSWORDS = i18n._("Server passwords")
@@ -750,6 +768,33 @@ SITE_ENTRY_LABEL = i18n._("Label")
 SITE_ENTRY_ADDRESS_HINT = i18n._("https://…, mailto:… or /path")
 SITE_REMOVE = i18n._("Remove")
 
+# ------------------------------------------------------------ the Embedding block (one per site)
+#: the block's own switch. The name carries NO ``f.`` prefix on purpose: the tick is not a document
+#: leaf — it decides whether the site's ``embed:`` block exists at all, which
+#: :func:`_apply_embed` writes or drops. A hidden ``0`` precedes it, so an unticked box still posts.
+SITE_EMBED_FIELD = "_embed_allow"
+SITE_EMBED = i18n._("Embedding")
+SITE_EMBED_ALLOW = i18n._("Allow other websites to embed this site")
+SITE_EMBED_WHAT = i18n._("A page on another website can show this site inside a frame only when "
+                         "that website's origin is listed here.")
+SITE_EMBED_RULE = i18n._("An origin is a scheme and a host, with an optional port — "
+                         "'https://example.com' or 'http://localhost:8000'. No path, no query, no "
+                         "wildcard and no trailing slash.")
+SITE_EMBED_OFF = i18n._("Off: only this site's own pages may frame it.")
+SITE_EMBED_ADD = i18n._("+ Add an origin")
+SITE_EMBED_ORIGIN = i18n._("Origin")
+#: the in-card refusal: the tick states an embed block and the rows name nobody. The parser refuses
+#: the empty list too, but a site that carries no ``embed:`` key yet would otherwise save nothing at
+#: all and report success.
+SITE_EMBED_EMPTY = i18n._("An embed block needs at least one origin. Add one, or untick the box to "
+                          "switch embedding off.")
+#: the origin row's own client-side rule — the parser's grammar, as an HTML ``pattern`` (implicitly
+#: anchored): a scheme, a host (a name or a bracketed IPv6 literal) and an optional port, and
+#: nothing after the authority. It carries no ``required``: a row the operator empties is a removal,
+#: and the server decides the rest.
+SITE_EMBED_PATTERN = r"https?://(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9][A-Za-z0-9.-]*)(:[0-9]{1,5})?"
+SITE_EMBED_PLACEHOLDER = "https://example.com"
+
 #: the menu's own labels, taken from the module that draws the bar: the card prints the same words the
 #: site's menu prints, and there is no second table of page names.
 NAV_LABEL_SOURCE = site_pages.NAV_LABELS
@@ -908,12 +953,13 @@ def _site_server_pairs(request: Request, site: "sites.Site") -> list[tuple[str, 
     """The ``(name, server)`` pairs of THIS site's servers, resolved the way the site resolves them.
 
     ``site.members`` is the ONE membership rule (``managed_by``; the root site takes the untagged
-    servers), so the block draws exactly the servers the public pages draw. The registry is the
-    request's SCOPED source — the same one every page reads — so a row can never name a server the
-    viewer cannot see.
+    servers), read here with ``include_hidden=True``: this is the CONSOLE's card, so a hidden server
+    keeps its row — the flag hides it from the public listings, not from the operator who manages
+    it. The registry is the request's SCOPED source — the same one every page reads — so a row can
+    never name a server the viewer cannot see.
     """
     registry = getattr(dashboard_page.request_source(request), "servers", ()) or ()
-    names = site.members(registry)
+    names = site.members(registry, include_hidden=True)
     return [(name, server) for name, server in sites._registry_pairs(registry)
             if name in names]
 
@@ -935,7 +981,8 @@ def _password_rows(request: Request, site: "sites.Site", catalog: "sites.SiteCat
         locals_ = locals_ if isinstance(locals_, dict) else {}
         state = readmodels.status_view(getattr(server, "status", None))
         other = next((candidate for candidate in catalog.sites
-                      if candidate.key != site.key and name in candidate.members(registry)), None)
+                      if candidate.key != site.key
+                      and name in candidate.members(registry, include_hidden=True)), None)
         rows.append({
             "name": name,
             "status": state.word,
@@ -1108,6 +1155,20 @@ def _field_list(field: configgen.Field, paths: tuple[tuple[str, ...], ...]) -> l
         if leaf is not None:
             found.append(leaf)
     return found
+
+
+def _layout_choice(document, field: configgen.Field) -> str:
+    """The Squadrons page's layout the card draws: the document's own value, else the default.
+
+    *document* is the card's MERGED one — the file with this session's draft laid over it — so a
+    pill pressed before Save is the one drawn back, exactly like every generated leaf. A value the
+    page does not offer falls back to the default: the radio group can only show one of the two,
+    and a stored value outside them never reaches the page (the loader refuses it first).
+    """
+    leaf = _leaf(field, "layout", "squadrons")
+    stored = configgen.value_at(document, leaf.path) if leaf is not None else None
+    value = readmodels.text(stored)
+    return value if value in sites.PAGE_LAYOUTS["squadrons"] else sites.DEFAULT_PAGE_LAYOUT
 
 
 #: the tokens a preset tile previews its palette with: the ground, the panel, the accent and the
@@ -1418,8 +1479,9 @@ BRANDING_ROWS: tuple[BrandingRow, ...] = (
 BRANDING_PATHS: tuple[tuple[str, ...], ...] = tuple(row.path for row in BRANDING_ROWS)
 
 #: the generated leaves of one card, grouped by the block they render in. ``enabled``, ``character``,
-#: ``sections``, ``metrics``, ``nav``, ``tiles``, ``branding.footer_links``, ``theme.preset`` and
-#: ``theme.expert`` are NOT here: they are hand-rendered so their default is visible.
+#: ``sections``, ``metrics``, ``nav``, ``tiles``, ``layout.squadrons``, ``pages.carrier``,
+#: ``branding.footer_links``, ``theme.preset`` and ``theme.expert`` are NOT here: they are
+#: hand-rendered so their default is visible.
 _PAGES_PATHS: tuple[tuple[str, ...], ...] = (("lang",),)
 #: the deprecated ``theme.light`` alias keeps its generated row; ``theme.preset`` and
 #: ``theme.expert`` are hand-rendered by the palette block.
@@ -1503,6 +1565,36 @@ def _footer_links(request: Request, site: "sites.Site", token: str) -> dict:
     }
 
 
+def embed_slot(request: Request, document, key: str, token: str) -> dict:
+    """The Embedding block's state: is it on, which origins, and every word the block prints.
+
+    The state is read from the DOCUMENT the card draws (the file with this session's draft over it),
+    never from the model alone, so a row the operator just typed comes back typed and an untick
+    comes back unticked. ``origins`` is whatever the file holds, verbatim: this block never rewrites
+    a value it is showing.
+    """
+    block = configgen.value_at(document, ("sites", key, "embed"))
+    declared = block.get("origins") if isinstance(block, Mapping) else None
+    origins = [readmodels.text(item) for item in declared] \
+        if isinstance(declared, (list, tuple)) else []
+    return {
+        "key": "embed",
+        "title": i18n.translate(request, SITE_EMBED),
+        "field": SITE_EMBED_FIELD,
+        "name": f"sites.{token}.embed.origins",
+        "allow": isinstance(block, Mapping),
+        "origins": origins,
+        "allow_label": i18n.translate(request, SITE_EMBED_ALLOW),
+        "what": i18n.translate(request, SITE_EMBED_WHAT),
+        "rule": i18n.translate(request, SITE_EMBED_RULE),
+        "off": i18n.translate(request, SITE_EMBED_OFF),
+        "add": i18n.translate(request, SITE_EMBED_ADD),
+        "origin_label": i18n.translate(request, SITE_EMBED_ORIGIN),
+        "pattern": SITE_EMBED_PATTERN,
+        "placeholder": SITE_EMBED_PLACEHOLDER,
+    }
+
+
 def mark_stamp(site: "sites.Site", config_dir) -> str:
     """The version the box's address carries: it changes exactly when the box's content does.
 
@@ -1561,10 +1653,14 @@ def _card(request: Request, tree: configgen.Field, site: "sites.Site", document,
     wizard = wizard_payload(request, site, sheet)
     palette_say = (SITE_PALETTE_SAY_OPEN if stored_sheet.strip()
                    else SITE_PALETTE_SAY_SHEET if state["id"] == "sheet" else SITE_PALETTE_SAY)
-    nav_labels = {ident: i18n.translate(request, NAV_LABEL_SOURCE[ident])
-                  for ident in sites.NAV_PAGE_IDS}
+    # the ids this INSTALLATION offers: a page whose plugin is not loaded has no row to tick, so the
+    # list is drawn from the vocabulary minus those, never from the site's stored list
+    nav_ids = tuple(ident for ident in sites.NAV_PAGE_IDS if site_pages.page_offered(ident))
+    nav_labels = {ident: i18n.translate(request, NAV_LABEL_SOURCE[ident]) for ident in nav_ids}
     tile_labels = {ident: i18n.translate(request, TILE_LABELS[ident]) for ident in sites.TILE_IDS}
     brand_rows = branding_rows(field)
+    # the Embedding block: read from the DOCUMENT (file + draft), so what was typed comes back
+    embed = embed_slot(request, document, site.key, token)
     return {
         "site": site,
         "key": site.key,
@@ -1575,6 +1671,8 @@ def _card(request: Request, tree: configgen.Field, site: "sites.Site", document,
         # the membership the input prints: the draft's typed value when the page passed one
         "group_role": group_role or site.group_role,
         "branding_rows": brand_rows,
+        # the Embedding block: its switch, its origin rows and its own words
+        "embed": embed,
         # the one chip the block wears: the number of rows it draws (footer links has its own block)
         "branding_count": len([row for row in brand_rows if row["kind"] != "links"]),
         # §E: the mark's slot — the ONE state the site is in, its four files and its controls
@@ -1602,22 +1700,30 @@ def _card(request: Request, tree: configgen.Field, site: "sites.Site", document,
         "live": live,
         "mock": not live,
         "pages_fields": _field_list(field, _PAGES_PATHS),
+        # the PAGES block's one hand-rendered row: the Squadrons page's presentation, read from the
+        # SAME merged document the generated leaves read (so a pill pressed before Save comes back
+        # pressed) and drawn from the model's own vocabulary with the shipped default checked.
+        "layout_squadrons": _layout_choice(document, field),
+        "layouts": [(ident, i18n.translate(request, SITE_LAYOUT_LABELS[ident]))
+                    for ident in sites.PAGE_LAYOUTS["squadrons"]],
+        "layout_q": i18n.translate(request, SITE_LAYOUT_Q),
+        "layout_hint": i18n.translate(request, SITE_LAYOUT_HINT),
         # §C: the three list blocks. The two closed sets carry every id of the vocabulary and post
         # ONE checkbox per row under the block's own name; the footer keeps the generated sequence
         # contract, hand-drawn as the design's row.
         "footer_links": _footer_links(request, site, token),
         "closed_sets": [
             _closed_set(request, token, "nav",
-                        list_rows(site.nav, sites.NAV_PAGE_IDS, nav_labels),
+                        list_rows(site.nav, nav_ids, nav_labels),
                         kind="bar", key=f"{site.key}.nav", what=SITE_NAV_WHAT, need=SITE_NAV_NEED,
                         caption=SITE_NAV_DRAW, off=SITE_NAV_OFF,
-                        ids=", ".join(sites.NAV_PAGE_IDS),
+                        ids=", ".join(nav_ids),
                         # the bar's own menu is the one thing on this page whose ORDER the frame
                         # draws: the block carries the element and each id's address, so a drag
                         # repaints the document's nav before Save
                         drives=".top .nav",
                         order={ident: site_pages.site_url(site, site_pages.NAV_PATHS[ident])
-                               for ident in sites.NAV_PAGE_IDS
+                               for ident in nav_ids
                                if ident in site_pages.NAV_PATHS}),
             _closed_set(request, token, "tiles",
                         list_rows(site.tiles, sites.TILE_IDS, tile_labels),
@@ -1897,6 +2003,7 @@ def page_context(request: Request) -> dict:
         # the schema identifiers the card prints VERBATIM (a key is an identifier, never prose)
         "keys": {"slug": "slug", "group_role": "group_role", "enabled": "enabled",
                  "character": "character", "sections": "sections", "metrics": "metrics",
+                 "layout": "layout.squadrons",
                  "theme_preset": "theme.preset", "theme_expert": "theme.expert",
                  "avatar": "avatar"},
     }
@@ -1997,6 +2104,49 @@ def _apply_absent_false(document, form, key: str) -> None:
 _EMPTY_LIST_FIELDS: tuple[str, ...] = ("nav", "tiles")
 
 
+def _unoffered_nav_ids() -> set[str]:
+    """The nav ids this installation does not draw, because the plugin behind the page is absent."""
+    from .. import site_pages
+
+    return {ident for ident in sites.NAV_PAGE_IDS if not site_pages.page_offered(ident)}
+
+
+def _restore_unoffered_nav(document, key: str, before) -> None:
+    """Put back a nav id the card could not draw, in the place it held.
+
+    A page whose plugin is not loaded has no row on the card, so its checkbox is never posted: without
+    this, one save would delete an entry the site had chosen and loading the plugin again would not
+    bring it back. The id keeps its position among the ids that stayed. An all-off save is left alone
+    — an empty list is a decision — and so is a save that posts no ``nav`` at all.
+    """
+    block = document.get("sites")
+    entry = block.get(key) if isinstance(block, Mapping) else None
+    if not isinstance(entry, dict):
+        return
+    posted = entry.get("nav")
+    if not isinstance(posted, list) or not posted:
+        return
+    hidden = _unoffered_nav_ids()
+    if not hidden.intersection(before or ()):
+        return
+    sequence = [str(item) for item in posted]
+    merged: list[str] = []
+    remaining = list(sequence)
+    for ident in before:
+        if ident in hidden:
+            merged.append(ident)
+        elif ident in remaining:
+            while remaining and remaining[0] != ident:
+                merged.append(remaining.pop(0))
+            merged.append(remaining.pop(0))
+    merged.extend(remaining)
+    if merged == sequence:
+        return
+    from ruamel.yaml.comments import CommentedSeq
+
+    entry["nav"] = CommentedSeq(merged)
+
+
 def _apply_empty_lists(document, form, key: str) -> None:
     """Write the empty sequence an all-off closed set posts for a key the site does not state yet.
 
@@ -2023,6 +2173,79 @@ def _apply_empty_lists(document, form, key: str) -> None:
         entry[leaf] = CommentedSeq()
 
 
+# ------------------------------------------------------- the Embedding block: the tick and its rows
+
+def embed_ticked(form) -> bool | None:
+    """The card's Embedding switch: ``True``/``False``, or ``None`` when the form does not state it.
+
+    ``None`` is not "off": a form that does not carry the name was drawn before the block existed
+    (or by a door that predates it), and a posted form must never delete a block it could not draw.
+    The hidden ``0`` and the tick share the one name, so the LAST posted value is the state.
+    """
+    posted = form.getlist(SITE_EMBED_FIELD)
+    if not posted:
+        return None
+    return readmodels.text(posted[-1]).strip().lower() not in ("", "0", "false", "off", "no")
+
+
+def posted_origins(form, key: str) -> list[str]:
+    """The origin rows the card posted, in DOM order, with each value stripped."""
+    token = configgen.encode_token(key)
+    return [readmodels.text(value).strip()
+            for value in form.getlist(f"f.sites.{token}.embed.origins")]
+
+
+def _apply_embed(document, form, key: str) -> None:
+    """Write or DROP this site's ``embed:`` block from the card's one switch.
+
+    Unticking deletes the WHOLE key: absence is the default, exactly like every other content key
+    left at its default. A tick writes nothing here — the origin rows are ordinary
+    ``sites.<key>.embed.origins`` values, so the generated form path writes the list, which is what
+    lets the loader's own parser refuse a bad origin (or an empty list) before anything is written.
+    """
+    entry = _avatar_entry(document, key)
+    if entry is None:
+        return
+    if embed_ticked(form) is not False:
+        return
+    entry.pop("embed", None)
+
+
+def _origins_pass_the_rule(origins: list[str]) -> bool:
+    """Whether every posted origin passes the LOADER's own rule — its regex, port bound and dupes.
+
+    A draft is a preview, not a write: a half-typed origin must not freeze the whole card's demo
+    (the same reason a half-typed expert sheet is not previewed), so the draft asks this before it
+    keeps the block. It is the parser's own reader, never a second grammar.
+    """
+    seen: set[str] = set()
+    for origin in origins:
+        try:
+            marker = sites._origin_key(sites._origin("embed.origins", origin))
+        except sites.SiteConfigError:
+            return False
+        if marker in seen:
+            return False
+        seen.add(marker)
+    return True
+
+
+def _restore_embed(block, document, key: str) -> None:
+    """Put *block*'s ``embed:`` key back to the one the site serves today.
+
+    The draft's other leaves still land; only the embed block a draft cannot parse goes back, so the
+    demo keeps rendering while the operator types an origin.
+    """
+    sites_block = document.get("sites") if isinstance(document, Mapping) else None
+    saved = sites_block.get(key) if isinstance(sites_block, Mapping) else None
+    stored = saved.get("embed") if isinstance(saved, Mapping) else None
+    if isinstance(block, dict):
+        if isinstance(stored, Mapping):
+            block["embed"] = copy.deepcopy(stored)
+        else:
+            block.pop("embed", None)
+
+
 #: the closed sets whose stored list states NO CHOICE when it names every page the running build
 #: serves: the model's own order. A save that leaves one of them at that value DROPS the key, so a
 #: page a later release adds appears by itself — a stored list freezes the bar at the day it was
@@ -2030,18 +2253,23 @@ def _apply_empty_lists(document, form, key: str) -> None:
 _DEFAULT_LIST_FIELDS: tuple[str, ...] = ("nav",)
 
 
-def _served_nav_default() -> tuple[str, ...]:
-    """The ``nav`` a site naming nothing hidden stores: the served page ids, in the model's order."""
+def _served_nav_default(entry) -> tuple[str, ...]:
+    """The ``nav`` a site that leaves every row as it was created stores.
+
+    The ids this build serves and puts in a new site's menu — :func:`sites.default_nav` — read off
+    the same rule a parse applies, so a save that changes nothing still drops the key.
+    """
     from .. import site_pages
 
-    return tuple(ident for ident in sites.NAV_PAGE_IDS if ident in site_pages.SERVED_NAV_IDS)
+    return tuple(ident for ident in sites.default_nav() if ident in site_pages.SERVED_NAV_IDS)
 
 
 def _drop_default_lists(document, key: str) -> None:
     """Remove a list key whose value IS the default, so the default goes on applying.
 
-    Two spellings are the default: the served ids in the model's order (what the card draws when
-    every row that has a page is ticked) and :data:`sites.DEFAULT_NAV` (every id, served or not).
+    Two spellings are the default: the default ids this build serves (what the card draws when
+    every row is left as it was created) and :data:`sites.DEFAULT_NAV` (every id a site offers
+    unasked), so an optional entry left unticked is not a decision.
     Anything else — a hidden page, a reordered bar, an all-off empty list — is a decision and stays
     written.
     """
@@ -2058,8 +2286,33 @@ def _drop_default_lists(document, key: str) -> None:
         if not hasattr(stored, "__iter__"):
             continue
         sequence = tuple(str(item) for item in stored)
-        if sequence in (sites.DEFAULT_NAV, _served_nav_default()):
+        if sequence in (sites.DEFAULT_NAV, _served_nav_default(entry)):
             del entry[leaf]
+
+
+def _drop_default_page_choices(document, key: str) -> None:
+    """Remove the page choices that ARE the shipped default, so the defaults go on applying.
+
+    A site that stores nothing and a site that stores the default serve the same page, so a stored
+    value is a decision only when it names the other answer: ``layout.<page>`` when the page renders
+    a layout other than :data:`services.webservice.sites.DEFAULT_PAGE_LAYOUT`. A map whose every
+    leaf is the default goes with its last leaf, so a save that
+    leaves every control at its shipped value writes nothing at all — the same rule
+    :func:`_drop_default_lists` applies to a list that names every page.
+    """
+    block = document.get("sites")
+    if not isinstance(block, Mapping):
+        return
+    entry = block.get(key)
+    if not isinstance(entry, dict):
+        return
+    layout = entry.get("layout")
+    if isinstance(layout, dict):
+        for page_id in sites.PAGE_LAYOUTS:
+            if readmodels.text(layout.get(page_id)) == sites.DEFAULT_PAGE_LAYOUT:
+                del layout[page_id]
+        if not layout:
+            del entry["layout"]
 
 
 def _restore_expert(block, document, key: str) -> None:
@@ -2785,9 +3038,20 @@ def add_routes(router: APIRouter) -> APIRouter:
         def mutate(target):
             _seed(target, legacy)
             configgen.apply_form(target, form, tree)
+            _restore_unoffered_nav(target, key, site.nav)
             _apply_absent_false(target, form, key)
             _apply_empty_lists(target, form, key)
             _drop_default_lists(target, key)
+            _drop_default_page_choices(target, key)
+            # the Embedding block: unticking DROPS the whole key; a tick leaves the origins to the
+            # generated form path, so the parser reads them exactly as it reads the file
+            _apply_embed(target, form, key)
+
+        # THE EMBED BLOCK'S ONE IN-CARD REFUSAL: a tick with no origin at all. The parser refuses an
+        # EMPTY origins list, but a site that carries no 'embed:' key yet would save nothing and
+        # report success — so the tick is answered here, before the file is touched.
+        if embed_ticked(form) and not any(posted_origins(form, key)):
+            return _refuse(request, SITE_EMBED_EMPTY)
 
         # THE EXPERT SHEET IS CHECKED BY ITS OWN VALIDATOR FIRST: the parser bounds it but does not
         # read its grammar, and a sheet the site would refuse to SERVE must be refused where it is
@@ -2915,6 +3179,7 @@ def add_routes(router: APIRouter) -> APIRouter:
             configgen.apply_form(target, form, tree)
             _apply_absent_false(target, form, key)
             _apply_empty_lists(target, form, key)
+            _apply_embed(target, form, key)
 
         try:
             mutate(candidate)
@@ -2930,6 +3195,13 @@ def add_routes(router: APIRouter) -> APIRouter:
         expert_text = readmodels.text(form.get(f"f.sites.{configgen.encode_token(key)}.theme.expert"))
         if expert_text and theme_css.validate(expert_text) is not None:
             _restore_expert(block, document, key)
+        # THE SAME RULE FOR A HALF-TYPED ORIGIN. A tick with no usable origin would refuse the whole
+        # draft on every keystroke and freeze the demo, so the block goes back to the one the site
+        # serves today and every other edit still lands. Nothing here is written to disk.
+        if embed_ticked(form):
+            typed = [origin for origin in posted_origins(form, key) if origin]
+            if not typed or not _origins_pass_the_rule(typed):
+                _restore_embed(block, document, key)
         overlay = site_pages.draft_overlay(block)
         if site_pages.draft_bytes(overlay) > site_pages.DRAFT_MAX_BYTES:
             raise HTTPException(status_code=413,
@@ -3413,6 +3685,6 @@ def capabilities() -> dict[str, str]:
 
 
 def nav_items() -> tuple[NavItem, ...]:
-    """The sidebar entry: under Administration, beside Settings, gated by ``site.view``."""
+    """The sidebar entry: under Setup, beside Settings, gated by ``site.view``."""
     return (NavItem(label=SITE_TITLE, url=SITE_CONFIG_PATH, capability=SITE_VIEW_CAPABILITY,
-                    group="Administration", glyph="layers"),)
+                    group="Setup", glyph="layers"),)

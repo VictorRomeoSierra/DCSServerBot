@@ -87,7 +87,21 @@ node row's *Take servers offline* uses), default ON — that mirrors Discord's `
 flag defaults: Shutdown **sets** the maintenance flag, Startup **clears** it. Because the checkbox is a
 form field with nowhere else to live, both post to their `<path>/confirm` dialog, where the box is
 chosen; *Startup* is the non-destructive half, so its dialog is an **options** form and mints **no**
-one-shot token. *Start* and *Stop* carry **no** option: the process-level pair touches no flag.
+one-shot token. *Stop* carries **no** option: the process-level stop touches no flag.
+
+**Both launches carry the same two fields**: *Startup* and *Start* each draw the server's **mission
+box** (a text field with a `<datalist>` — focus shows the whole rotation with the current name marked,
+typing narrows it, and a chip beside it clears the box; the posted value is the mission's logical
+name, which the action resolves against a fresh list) and the
+**password row** (the Configuration tab's masked field and eye, holding the current DCS password).
+*Start* reaches its dialog for those fields alone — it is not a confirmation, and it has no
+maintenance box. Both fields are read by the route, not by the action: a picked mission travels as the
+action's own `mission` parameter (it moves the rotation pointer before the launch), while the password
+is written by the SAME `set_server_config` the Configuration tab calls, **before** the launch and only
+when the field differs from what the server holds. A refused password write stops the whole press:
+nothing launches. The password row is drawn only where that action exists
+(`config_write_available`); who may actually write it is the action's own decision, exactly as it is
+for the Configuration tab.
 
 The write roles are `Admin` and `DCS Admin`, and every **server** and **player** row capability above is
 declared `scope_grants` — with ONE exception, the creation pair (*Add server* / *Delete*), which carries
@@ -639,16 +653,47 @@ list, so a page added on an API path fails instead of answering the API's refusa
 | Overview | `GET <site>/` | `public` | `community_totals`, `activity_over_time`, `server_board`, `leaderboard` (playtime / all) and `squadrons` (`services/webservice/site_reads.py`), all bounded to the site's servers |
 | Leaderboard | `GET <site>/rankings` | `public` | `leaderboard` (metric, period, offset, sort column and sort direction from the query string; the column and direction are whitelisted in the read) |
 | Servers | `GET <site>/fleet` | `public` | `server_list` (the live roster plus `mv_serverstats`' all-time figures, bounded to the site's servers) |
+| Squadrons | `GET <site>/squads` | `public` | `squadrons`, once: the stored layout (`cards` or `list`) draws it, and the list's `?by=` / `?server=` narrow that same answer through the site context |
+| One squadron | `GET <site>/squads/{id}` | `public` | `squadron_detail` (the `squadrons` row for the `squadrons.id` primary key, its roster and its credit split, each figure bounded to the site's servers); an id this site does not carry answers its not-found page |
 | Fleet live cells | `GET <site>/fleet.json` | `public` | `fleet_live` (the roster half alone: state, players, mission, clocks — no statement and no RPC, so the page polls it). `?server=<name>` narrows it to one server of the site and adds its cached live read's state, which is what that server's own page polls |
 | One server | `GET <site>/fleet/{name}` | `public` | `server_detail` (built on `server_list`), plus the cached live read (`live_read`) for the weather and extension blocks |
 | Pilot search | `GET <site>/players` | `public` | `pilot_search` (query, offset from the query string) |
 | Pilot profile | `GET <site>/player/{ucid}` | `public` | `pilot_profile` for one UCID |
-| My statistics | `GET <site>/me` | `public` | `my_statistics` for the request's own identity; anonymous visitors get the sign-in control, never a redirect |
+| Carrier | `GET <site>/carrier` | `public` | `carrier_board` — one row per pilot and one column per UTC day; `?airframe=` and `?server=` narrow the same read. Served only when the site stores `pages.carrier: true`; switched off, the address answers the not-found page and no read runs |
+| One carrier record | `GET <site>/carrier/{ucid}` | `public` | `carrier_record` for one UCID: totals, the six badges over the whole history, one page of passes. A pilot with no trap on this site answers the not-found page |
+| One trap sheet | `GET <site>/carrier/trap/{id}` | `public` | `trap_sheet`, answered as `image/png` ONLY for the signed-in viewer's own pass on this site's servers: every other request — anonymous, another pilot, another site, a NULL sheet — answers the not-found page with `404`, so the route never confirms a trap id. No bytes are read unless the rule holds |
+| My statistics | `GET <site>/me` | `public` | `my_statistics` for the request's own identity; anonymous visitors get the sign-in control, never a redirect. The page also carries the viewer's own carrier section: `carrier_available` gates it (no `traps` table, no section), and `carrier_record` answers the list and the trap sheets of the viewer's own passes |
+| A framed page | `GET <site>/<page>?embed=1` | `public` | the same page with the site's chrome removed: no top bar, menu, search box, language pill, sign-in chip or footer (`site_pages.embed_requested`). The value is read from the query string, never a typed route parameter. A private address — `/me`, the AAR download, a private trap sheet, the squadron apply/withdraw/manage doors — answers the not-found document instead (`embed_refused`, `site_pages.embed_not_found`) |
 
 Two asset routes exist beside the pages: `GET <site>/theme.css` serves the site's palette sheet
 (the `theme.preset` sheet, or the `theme.expert` block wrapped in one `:root` rule) and
 `GET <site>/logo.png` serves `branding.logo` (a raster suffix only). Both are `public`; the logo
-route reads one file from the config directory per request.
+route reads one file from the config directory per request. A third asset is NOT a site route: the
+embed widget ships at the installation's fixed surface as `GET /static/embed.js`
+(`services/webservice/static/embed.js`).
+
+**`?embed=1` and the widget.** Any site page answers a chrome-less copy when its query carries
+`embed=1` — the top bar, menu, search box, language pill, sign-in chip and footer leave the document
+and the page keeps its content. The flag is not a second per-page switch: the menu (`nav`) still
+decides which pages exist, so embed follows it. The shipped widget is one IIFE (no dependency, no
+window global): it turns each `[data-dcssb]` host into a single lazy iframe on `<url>?embed=1`
+(`data-theme` adds `&theme=`, an existing query is preserved via `URL`/`URLSearchParams`), applies a
+height only to the frame that sent it and only when that frame's `origin` matches the iframe's own
+origin (clamped 120..4000), and posts a `dcssb-embed-resize` re-measure per frame on a throttled
+window resize. The console's settings card previews the site own-origin, which is why `'self'` is
+never dropped from `frame-ancestors`.
+
+**`frame-ancestors` is stamped by ONE ASGI layer.** Every response under a served site's prefix
+leaves with `Content-Security-Policy: frame-ancestors 'self' <origins>` — `'self'` alone for a site
+that declares no `embed:` block. `SiteFrameGuard`
+(`site_pages.install_site_frame_guard`, installed once on the application) resolves the owning site
+from the request's PATH, so it covers the gate's own document, a site page, a JSON sibling and the
+framework's own `404`/`405` alike — a route-level endpoint wrapper would miss the method-mismatch
+answers Starlette produces before any endpoint runs, and a `POST`-only door answered a GET with an
+unframed `405`. No `X-Frame-Options` header is ever sent: it cannot express a per-site origin list,
+and `SAMEORIGIN` would break every customer's domain. The site's `embed.origins` is read live
+(`site_pages._live_site`, `sites.live_catalog`), so a saved origin list takes effect on the next
+request with no reload.
 
 **The per-server page's two live blocks are cached reads.** Weather (`getFog`) and the public
 extensions render are RPCs to the game server, so `site_reads.live_read` answers the snapshot the

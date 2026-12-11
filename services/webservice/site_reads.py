@@ -48,6 +48,11 @@ WHICH TABLE ANSWERS WHICH READ
 * SQUADRON MEMBERSHIP -> the site's pilot set is a scoped DISTINCT over ``mv_site_pilots`` (the same
   join, already reduced to one row per server and pilot), so a squadron's member count never scans
   ``statistics``.
+* CARRIER QUALIFICATIONS -> ``plugins/greenieboard``'s ``traps`` table (one row per LSO-graded
+  pass), joined to ``missions`` for the site scope like every other read. The grade vocabulary and a
+  grade's points are the plugin's ``const.GRADES``; the floor that keeps three lucky passes off the
+  top of the board, the badge thresholds and the sheet size bound are declared HERE. A database
+  without that plugin's table answers "no carrier data" (``None``/``False``), never an error.
 * A PILOT'S PROGRESS -> ``missionstats``, the event stream. A sortie cannot be read from
   ``statistics``: one slot row can hold two takeoff/landing pairs, and a row that never left the
   ramp is not a flight. :func:`pilot_progress` reconstructs the flights with
@@ -97,6 +102,7 @@ are declared in :data:`EXEMPT_STATEMENTS` so the ratchet test can name them inst
 from __future__ import annotations
 
 import asyncio
+import copy
 import logging
 import math
 import re
@@ -106,6 +112,23 @@ from decimal import Decimal
 from typing import Any
 
 log = logging.getLogger(__name__)
+
+#: The server-detail rules (:data:`LIMIT_FLAGS`, the settings/advanced readers, the join address, the
+#: seat count and the restart countdown) live in the console's read-model package so the one-server
+#: ``/api/v1`` read answers them from the SAME declarations; this module only delegates to them.
+from .readmodels.servers import (LIMIT_FLAGS, client_limits as _shared_limits,
+                                 max_player_slots as _shared_max_players,
+                                 restart_seconds as _shared_restart_seconds,
+                                 server_address as _shared_address,
+                                 server_advanced as _shared_advanced,
+                                 server_settings as _shared_settings)  # noqa: E402
+
+#: The running mission's weather figures are shaped in the read-model package so this page and the
+#: one-server ``/api/v1`` live read answer the SAME dict for one mission; this module only calls it.
+#: ``FOG_TIMEOUT`` is the same package's bound on the live ``getFog`` reading, re-exported here under
+#: its own name so this module's call sites read unchanged.
+from .readmodels import FOG_TIMEOUT  # noqa: E402,F401
+from .readmodels.weather import weather_payload as _weather_payload  # noqa: E402
 
 __all__ = [
     "SERVER_FILTER",
@@ -147,20 +170,48 @@ __all__ = [
     "AIRCRAFT_ROWS",
     "community_totals",
     "activity_over_time",
+    "OVERVIEW_CACHE_SIZE",
+    "OVERVIEW_TTLS",
+    "forget_overview_reads",
     "top_aircraft",
     "hours_of_day",
     "leaderboard",
     "pilot_profile",
+    "pilot_statistics",
     "pilot_search",
     "squadrons",
+    "squadron_detail",
     "server_board",
     "my_statistics",
     "PROGRESS_BUCKETS",
+    "PROGRESS_CACHE_TTL",
+    "PROGRESS_CACHE_SIZE",
     "pilot_progress",
+    "forget_progress_reads",
     "pilot_standing",
+    "STANDING_CACHE_TTL",
+    "STANDING_CACHE_SIZE",
+    "forget_standing_reads",
     "my_ucids",
     "STANDING_FLOOR",
     "STANDING_BANDS",
+    "CARRIER_TABLE",
+    "CARRIER_RANK_FLOOR",
+    "CARRIER_BOARD_ROWS",
+    "CARRIER_BOARD_TRAPS",
+    "CARRIER_TRAP_PAGE_SIZE",
+    "CARRIER_SHEET_MAX_BYTES",
+    "CARRIER_ACHIEVEMENTS",
+    "carrier_available",
+    "carrier_board",
+    "carrier_record",
+    "trap_sheet",
+    "REPLAYS_TABLE",
+    "REPLAY_PAGE_SIZE",
+    "replay_recordings",
+    "replay_recording",
+    "replay_aircraft",
+    "replay_pilot_names",
 ]
 
 #: The one substring every scoped statement carries — the ratchet's assertion, and the shape a new
@@ -169,9 +220,30 @@ SERVER_FILTER = "server_name = ANY(%(servers)s::text[])"
 
 #: A public function's statement that legitimately carries no site filter, with the reason the
 #: ratchet reports instead of failing. Keyed by function name, then by a substring of the statement.
+#: Why an application statement carries no server filter: a squadron is not a server's figure, and
+#: the squadron it belongs to is resolved through :func:`squadron_detail` — ``None`` for one this site
+#: does not carry — before any of these run.
+SQUADRON_APPLICATION_REASON = (
+    "a squadron application belongs to a squadron and a pilot, not to a server: the squadron is "
+    "resolved through squadron_detail, which answers None for a squadron this site does not carry")
+
 EXEMPT_STATEMENTS: dict[str, tuple[tuple[str, str], ...]] = {
     "squadrons": (("to_regclass",
                    "a catalog probe: a table exists per database, not per site"),),
+    "squadron_application_mine": (("FROM squadron_applications", SQUADRON_APPLICATION_REASON),),
+    "squadron_command": (("FROM squadrons", SQUADRON_APPLICATION_REASON),),
+    "squadron_commanders_ucids": (("FROM squadrons", SQUADRON_APPLICATION_REASON),),
+    "discord_id_for_ucid": (("FROM players", SQUADRON_APPLICATION_REASON),),
+    "player_name": (("FROM players",
+                     "a pilot's name is a players row, not a server's figure: it is read to say "
+                     "who applied to a squadron"),),
+    "squadron_application_inbox": (("FROM squadron_applications", SQUADRON_APPLICATION_REASON),),
+    "squadrons_commanded": (("FROM squadrons", SQUADRON_APPLICATION_REASON),),
+    "apply_to_squadron": (("INSERT INTO squadron_applications", SQUADRON_APPLICATION_REASON),),
+    "withdraw_application": (("UPDATE squadron_applications", SQUADRON_APPLICATION_REASON),),
+    "decide_application": (("UPDATE squadron_applications", SQUADRON_APPLICATION_REASON),),
+    "squadron_detail": (("to_regclass",
+                         "a catalog probe: a table exists per database, not per site"),),
     "pilot_profile": (
         ("to_regclass", "a catalog probe: a table exists per database, not per site"),
         ("FROM trueskill",
@@ -198,6 +270,34 @@ EXEMPT_STATEMENTS: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     "leaderboard": (
         ("to_regclass", "a catalog probe: a table exists per database, not per site"),
+    ),
+    "carrier_available": (
+        ("to_regclass", "a catalog probe: a table exists per database, not per site"),
+    ),
+    "carrier_board": (
+        ("to_regclass", "a catalog probe: a table exists per database, not per site"),
+    ),
+    "carrier_record": (
+        ("to_regclass", "a catalog probe: a table exists per database, not per site"),
+    ),
+    "trap_sheet": (
+        ("to_regclass", "a catalog probe: a table exists per database, not per site"),
+    ),
+    "replay_recordings": (
+        ("to_regclass", "a catalog probe: a table exists per database, not per site"),
+    ),
+    "replay_recording": (
+        ("to_regclass", "a catalog probe: a table exists per database, not per site"),
+    ),
+    "replay_aircraft": (
+        ("to_regclass", "a catalog probe: a table exists per database, not per site"),
+    ),
+    "replay_pilot_names": (
+        ("to_regclass",
+         "a catalog probe: a table exists per database, not per site"),
+        ("FROM players",
+         "a pilot's names are players rows, not a server's figure: the UCIDs are the reader's own, "
+         "and my_ucids already narrowed them to the pilots who flew on this site's servers"),
     ),
 }
 
@@ -414,6 +514,138 @@ async def _fetch_one(conn: Any, statement: str, params: Any) -> dict:
     return rows[0] if rows else {}
 
 
+# --------------------------------------------------------------------------- overview cache
+
+#: The most overview answers kept at once. One key is one read over one site's server set, so the
+#: cap covers a site with a picker on every server plus a fleet of sites; it does not grow with the
+#: roster the way a per-pilot cache would.
+OVERVIEW_CACHE_SIZE = 128
+
+#: How long one overview answer stands, in seconds, PER READ — the window that read's figure can be
+#: stale by. Every one of them is summed from an hourly aggregate the plugins refresh (or from the
+#: event stream), so the window is chosen from how live the FIGURE on the page is, not from how
+#: often the source moves:
+#:
+#: * ``sortie_air_starts`` — 60 s. It feeds the hero's sorties figure and the weekly bars, and it is
+#:   the series a just-landed flight lands in; a minute bounds how long that flight is missing.
+#: * ``community_totals`` — 60 s. The live band states its ``active_this_week`` and the hero its
+#:   hours; the same window as the air-start series keeps the hero's sorties count and the weekly
+#:   bars from disagreeing at a window boundary.
+#: * ``activity_over_time`` — 60 s, for the same reason: it is the other side of that pair.
+#: * ``board_figures`` — 60 s. The historical half of the fleet board (all-time playtime and
+#:   sessions, ``mv_serverstats``); the LIVE half (state, players in slots, mission, clocks) is read
+#:   per call from the process registry and is never cached, so ``servers_up``/``pilots_flying``
+#:   cannot lie.
+#: * ``leaderboard`` — 120 s. An all-time ranking off ``mv_site_pilot_totals``; it states a top-N and
+#:   no live figure, so two minutes costs a visitor nothing.
+#: * ``squadrons`` — 120 s. Campaign points move at mission end and a squadron's roster moves when an
+#:   operator edits it, neither of which is a per-second figure.
+#: * ``top_aircraft`` — 300 s. An all-time ranking on the hourly ``mv_site_aircraft``.
+#: * ``hours_of_day`` — 300 s. The hourly histogram; five minutes cannot state an hour the aggregate
+#:   does not hold yet.
+OVERVIEW_TTLS: dict[str, float] = {
+    "sortie_air_starts": 60.0,
+    "community_totals": 60.0,
+    "activity_over_time": 60.0,
+    "board_figures": 60.0,
+    "leaderboard": 120.0,
+    "squadrons": 120.0,
+    "top_aircraft": 300.0,
+    "hours_of_day": 300.0,
+}
+
+#: one cached overview answer per key: ``(monotonic stamp of the read's START, the TTL it was stored
+#: under, the pool the answer came from, payload)``. The entry holds its pool, so the pool's ``id``
+#: in the key cannot be handed to another pool while the entry stands.
+_overview_cache: dict[tuple[Any, ...], tuple[float, float, Any, Any]] = {}
+#: the build in flight per key, so views arriving together share one read instead of one each.
+_overview_building: dict[tuple[Any, ...], Any] = {}
+
+
+def _overview_clock() -> float:
+    """The clock the overview cache measures its windows against (the suite's own seam)."""
+    return time.monotonic()
+
+
+def _overview_key(name: str, site: Any, pool: Any, extra: tuple[Any, ...] = ()) -> tuple[Any, ...]:
+    """The cache key of one overview answer: the read, the database, the site, its servers, *extra*.
+
+    Everything an answer depends on is in it. The DATABASE is in it because a site's figures are a
+    database's own: two installations can name the same site and servers and must never share an
+    entry. It is the pool's ``id`` rather than the pool itself, because a pool need not be
+    hashable; the entry keeps the pool alive, so that id cannot be reused while it stands. The
+    server set is in it because every statement binds those names, and *extra* carries the
+    arguments that select a different answer from the same servers (a window, a metric, a page, the
+    air-start series handed in).
+    """
+    return (name,
+            str(getattr(site, "key", "") or getattr(site, "name", "") or ""),
+            tuple(_server_list(site)),
+            tuple(extra),
+            id(pool))
+
+
+def _starts_fingerprint(air_starts: dict[str, int] | None) -> tuple[Any, ...]:
+    """The cache-key part of an air-start series handed to a read: ``None`` or the series itself."""
+    return ("none",) if air_starts is None else tuple(sorted(air_starts.items()))
+
+
+def _copy_overview(payload: Any) -> Any:
+    """A caller's own copy of a cached answer: mutating it never changes a later answer."""
+    return copy.deepcopy(payload)
+
+
+def _remember_overview(key: tuple[Any, ...], started: float, ttl: float, pool: Any,
+                       payload: Any) -> None:
+    """File *payload* as *key*'s answer, dropping the oldest entry once the cache is over its cap."""
+    _overview_cache[key] = (started, ttl, pool, payload)
+    while len(_overview_cache) > OVERVIEW_CACHE_SIZE:
+        oldest = min(_overview_cache, key=lambda entry: _overview_cache[entry][0])
+        _overview_cache.pop(oldest, None)
+
+
+async def _build_overview(key: tuple[Any, ...], pool: Any, ttl: float, factory: Any) -> Any:
+    """Run one overview read for *key* and cache what it answered.
+
+    The stamp is taken when the read STARTS, so a slow read keeps its whole window after it lands
+    instead of answering stale the moment it does. A read that raises caches nothing and leaves the
+    key empty, so the next view retries it.
+    """
+    started = _overview_clock()
+    try:
+        answer = await factory()
+    finally:
+        _overview_building.pop(key, None)
+    _remember_overview(key, started, ttl, pool, answer)
+    return answer
+
+
+async def _overview_answer(name: str, site: Any, pool: Any, factory: Any,
+                           extra: tuple[Any, ...] = ()) -> Any:
+    """*factory*' answer, from the cache of the read *name* when one stands, else built and cached.
+
+    The TTL is :data:`OVERVIEW_TTLS`' window for that read. Views arriving together share the build
+    already in flight rather than each running the read, and every caller receives its own copy.
+    """
+    ttl = OVERVIEW_TTLS[name]
+    key = _overview_key(name, site, pool, extra)
+    entry = _overview_cache.get(key)
+    if entry is not None and _overview_clock() - entry[0] < entry[1]:
+        return _copy_overview(entry[3])
+    build = _overview_building.get(key)
+    if build is None or build.done():
+        build = asyncio.ensure_future(_build_overview(key, pool, ttl, factory))
+        _overview_building[key] = build
+    # shielded: a view that goes away does not cancel the build the others are waiting on
+    return _copy_overview(await asyncio.shield(build))
+
+
+def forget_overview_reads() -> None:
+    """Empty the overview cache (the suite's own entry point; a live process never needs it)."""
+    _overview_cache.clear()
+    _overview_building.clear()
+
+
 # --------------------------------------------------------------------------- community totals
 
 #: The Monday of the current ISO week as a DATE — the unit ``mv_site_pilots`` stores its weeks in,
@@ -482,7 +714,20 @@ async def community_totals(site: Any, pool: Any, air_starts: dict[str, int] | No
     ``missions_flown`` reads ``mv_site_missions``. No figure falls back to a direct query: the raw
     ``statistics`` JOIN ``missions`` is not read at all, which is what keeps this off the page's
     critical path.
+
+    THE ANSWER IS CACHED for :data:`OVERVIEW_TTLS`' window of this read, per (database, site, server
+    set) and the air-start series it was given: the hourly aggregates behind it do not move between
+    two views of the same minute. Views arriving together share the build in flight, and every
+    caller receives its own copy; a read that RAISES is not cached, so the next view retries it.
     """
+    return await _overview_answer("community_totals", site, pool,
+                                  lambda: _read_community_totals(site, pool, air_starts),
+                                  extra=_starts_fingerprint(air_starts))
+
+
+async def _read_community_totals(site: Any, pool: Any,
+                                 air_starts: dict[str, int] | None = None) -> dict:
+    """The community totals read itself: one statement plus the air-start series it adds."""
     async with pool.connection() as conn:
         row = await _fetch_one(conn, _COMMUNITY_SQL, _params(site))
     if air_starts is None:
@@ -554,7 +799,17 @@ async def sortie_air_starts(site: Any, pool: Any) -> dict[str, int] | None:
     raw ``missionstats`` JOIN ``missions``. ``None`` is the install-level fact the pages read:
     without ``missionstats`` no air start can be seen, so every site-wide sortie figure is a
     takeoff count and the page says so.
+
+    THE ANSWER IS CACHED for :data:`OVERVIEW_TTLS`' window of this read, per (database, site, server
+    set): it is the series a just-landed flight lands in, so the window is the minute that bounds
+    how long the flight is missing. A read that RAISES is not cached.
     """
+    return await _overview_answer("sortie_air_starts", site, pool,
+                                  lambda: _read_sortie_air_starts(site, pool))
+
+
+async def _read_sortie_air_starts(site: Any, pool: Any) -> dict[str, int] | None:
+    """The air-start series read itself: the view when it is there, else the raw event stream."""
     async with pool.connection() as conn:
         if not await _table_exists(conn, "missionstats"):
             return None
@@ -638,7 +893,21 @@ async def activity_over_time(site: Any, pool: Any, window: str = DEFAULT_ACTIVIT
     cannot disagree. ``air_starts`` says whether the event stream was there to be counted — False
     means the bars are takeoffs alone. *air_starts* is that series when the caller already has it;
     ``None`` reads it here.
+
+    THE ANSWER IS CACHED for :data:`OVERVIEW_TTLS`' window of this read, per (database, site, server
+    set), the window and the air-start series handed in: it is the other side of
+    :func:`community_totals`' sorties figure, so the two cannot state different flights for one
+    render. A read that RAISES is not cached.
     """
+    return await _overview_answer("activity_over_time", site, pool,
+                                  lambda: _read_activity_over_time(site, pool, window, air_starts),
+                                  extra=(str(window or "").strip().lower(),
+                                         _starts_fingerprint(air_starts)))
+
+
+async def _read_activity_over_time(site: Any, pool: Any, window: str = DEFAULT_ACTIVITY_WINDOW,
+                                   air_starts: dict[str, int] | None = None) -> dict:
+    """The weekly series read itself: one statement, zero-filled, plus the air starts it adds."""
     wanted = str(window or "").strip().lower()
     if wanted not in ACTIVITY_WINDOWS:
         wanted = DEFAULT_ACTIVITY_WINDOW
@@ -696,11 +965,28 @@ async def top_aircraft(site: Any, pool: Any, limit: int = AIRCRAFT_ROWS) -> dict
     (:data:`_AIRCRAFT_SESSIONS_SQL`), which is the module-usage figure the panel states — a sortie
     count would mean nothing here, since one session can hold several flights. A site with no
     recorded session answers no row rather than one at zero.
+
+    THE ANSWER IS CACHED for :data:`OVERVIEW_TTLS`' window of this read, per (database, site, server
+    set) and the row limit: an all-time ranking on the hourly aggregate cannot move between two
+    views of the same five minutes. A read that RAISES is not cached.
     """
+    wanted = _aircraft_limit(limit)
+    return await _overview_answer("top_aircraft", site, pool,
+                                  lambda: _read_top_aircraft(site, pool, wanted),
+                                  extra=(wanted,))
+
+
+def _aircraft_limit(value: Any) -> int:
+    """The row limit the aircraft read serves: a positive int, :data:`AIRCRAFT_ROWS` if unreadable."""
     try:
-        wanted = max(int(limit), 1)
+        return max(int(value), 1)
     except (TypeError, ValueError):
-        wanted = AIRCRAFT_ROWS
+        return AIRCRAFT_ROWS
+
+
+async def _read_top_aircraft(site: Any, pool: Any, limit: int = AIRCRAFT_ROWS) -> dict:
+    """The airframe ranking read itself: the ranked rows plus their session counts."""
+    wanted = _aircraft_limit(limit)
     params = _params(site, limit=wanted)
     async with pool.connection() as conn:
         rows = await _fetch_all(conn, _AIRCRAFT_SQL, params)
@@ -749,7 +1035,17 @@ async def hours_of_day(site: Any, pool: Any) -> dict:
     (``0``…``23``) and ``weekdays`` :data:`DAYS_PER_WEEK` entries (``1`` = Monday … ``7`` = Sunday),
     each at zero when nothing was recorded, so the page draws a full axis and no caller divides by a
     missing maximum.
+
+    THE ANSWER IS CACHED for :data:`OVERVIEW_TTLS`' window of this read, per (database, site, server
+    set): it reads the hourly aggregate, so five minutes cannot state an hour the aggregate does
+    not hold yet. A read that RAISES is not cached.
     """
+    return await _overview_answer("hours_of_day", site, pool,
+                                  lambda: _read_hours_of_day(site, pool))
+
+
+async def _read_hours_of_day(site: Any, pool: Any) -> dict:
+    """The histogram read itself: the hour buckets and the weekday buckets, both zero-filled."""
     async with pool.connection() as conn:
         hours = {_number(row.get("hour")): (_number(row.get("seconds")), _number(row.get("sessions")))
                  for row in await _fetch_all(conn, _HOURS_SQL, _params(site))}
@@ -800,44 +1096,9 @@ def _starts_join(prefix: str) -> str:
     return f"LEFT JOIN starts st ON st.ucid = {prefix}player_ucid"
 
 
-#: The ``starts`` CTE for a PERIOD, over ``mv_site_air_starts``: the plugin's per-pilot, per-week sum,
-#: collapsed to the pilot. The subquery is aliased ``s`` and its ``week_start`` renamed ``hop_on``,
-#: because that is exactly what :func:`_period_clause` writes its predicate against (``s.hop_on``) —
-#: the clause is shared with the raw branch, so the alias and the column name are not free choices.
-#: The grain is the WEEK: a start
-#: inside the week that straddles the period's edge is included, which can only raise a figure the
-#: metric then floors against takeoffs.
-_AIR_START_VIEW_PERIOD_CTE = """
-starts AS MATERIALIZED (
-    SELECT s.ucid AS ucid, SUM(s.starts)::bigint AS air_starts
-      FROM (SELECT player_ucid AS ucid, starts, week_start AS hop_on
-              FROM mv_site_air_starts
-             WHERE {server_filter}) s
-     WHERE {period}
-     GROUP BY 1
-),"""
-
-
-#: Periods whose event scan is bounded to days: there the raw stream is exact AND cheap, and the
-#: view's WEEK grain would round "today" onto the week that contains it. Anything longer reads the
-#: view — that is the scan that cost seconds per page view.
-_AIR_START_RAW_PERIODS = frozenset({"today", "yesterday", "day", "week"})
-
-
-def _air_start_source(period: str) -> str:
-    """``"raw"`` for a short window (exact, bounded), ``"view"`` for everything longer."""
-    return "raw" if period in _AIR_START_RAW_PERIODS else "view"
-
-
-def _air_start_view_cte(period: str) -> str:
-    """The ``starts`` CTE over the view for *period*; ``all`` compares no timestamp at all."""
-    return _AIR_START_VIEW_PERIOD_CTE.format(server_filter=SERVER_FILTER,
-                                             period=_period_clause(period)[0])
-
-
 #: The same ``starts`` CTE over ``mv_site_air_starts``: the missionstats plugin's per-pilot, per-week
 #: sum, collapsed to the pilot. Same alias, same column names, same MATERIALIZED shape, so the
-#: expressions :func:`_metric` builds read it unchanged.
+#: expressions :func:`_metric` builds read it unchanged. It answers the ALL-TIME board only.
 _AIR_START_VIEW_CTE = f"""
 starts AS MATERIALIZED (
     SELECT player_ucid AS ucid, SUM(starts)::bigint AS air_starts
@@ -1033,7 +1294,22 @@ async def leaderboard(site: Any, pool: Any, metric: str = "playtime", period: st
     The answer is capped at :data:`LEADERBOARD_PAGE_SIZE` rows and takes an ``offset``; there is no
     caller-supplied size. Both branches break a tie on ``player_ucid``, so paging is stable under
     every sort.
+
+    THE ANSWER IS CACHED for :data:`OVERVIEW_TTLS`' window of this read, per (database, site, server
+    set) and every argument that selects a different page — the metric, the period, the offset, the
+    sort, the direction and ``air_starts``. A read that RAISES is not cached.
     """
+    return await _overview_answer(
+        "leaderboard", site, pool,
+        lambda: _read_leaderboard(site, pool, metric, period, offset, sort, direction, air_starts),
+        extra=(str(metric or "").strip().lower(), str(period or "").strip().lower(),
+               _offset(offset), str(sort or ""), str(direction or ""), bool(air_starts)))
+
+
+async def _read_leaderboard(site: Any, pool: Any, metric: str = "playtime", period: str = "all",
+                            offset: Any = 0, sort: Any = None, direction: Any = None,
+                            air_starts: bool = True) -> dict:
+    """The leaderboard read itself: one page of the ranked rows with every printed column."""
     wanted = str(metric or "").strip().lower()
     if wanted not in METRIC_LABELS:
         wanted = "playtime"
@@ -1049,11 +1325,13 @@ async def leaderboard(site: Any, pool: Any, metric: str = "playtime", period: st
             starts = await _table_exists(conn, "missionstats")
             if not starts:
                 starts_cte = ""
-            elif (_air_start_source(resolved_period) == "view"
+            elif (resolved_period == "all"
                   and await _table_exists(conn, "mv_site_air_starts")):
-                # the view is the aggregate the plugin already keeps: one small table per page, not
-                # a GROUP BY over the whole event stream on every request
-                starts_cte = _air_start_view_cte(resolved_period)
+                # the ALL-TIME board is the one read the view answers: the plugin's own per-pilot
+                # aggregate, not a GROUP BY over the whole event stream on every request. A bounded
+                # period keeps the raw stream, because the view's grain is the WEEK and a window
+                # that starts mid-week would silently widen by up to seven days.
+                starts_cte = _AIR_START_VIEW_CTE
             else:
                 starts_cte = _starts_cte(resolved_period)
         fields = {"value": _metric(wanted, branch, starts),
@@ -1137,6 +1415,70 @@ SELECT (SELECT size FROM ranked LIMIT 1) AS size,
 """
 
 
+#: How long one pilot's standing answer stands, in seconds. The place is a LIVE figure — the
+#: leaderboard states the same one — so the window is short: a flight recorded now reaches the card
+#: within a minute. That minute is what a page view of one pilot costs the whole-cohort ranking.
+STANDING_CACHE_TTL = 60.0
+
+#: The most standing answers kept at once. One key is one pilot on one period of one site, so an
+#: unbounded cache would grow with the roster; it is capped like :data:`PROGRESS_CACHE_SIZE`.
+STANDING_CACHE_SIZE = 256
+
+#: one cached standing answer per key: ``(monotonic stamp of the read's START, the pool the answer
+#: came from, payload)``. The entry holds its pool, so the pool's ``id`` in the key cannot be handed
+#: to another pool while the entry stands. The payload carries the "no ``missionstats`` table" state
+#: too (``air_starts`` False), which is an answer, not a failure: the probe is cached with it.
+_standing_cache: dict[tuple[Any, ...], tuple[float, Any, dict]] = {}
+#: the build in flight per key, so views arriving together share one read instead of one each.
+_standing_building: dict[tuple[Any, ...], Any] = {}
+
+
+def _standing_key(site: Any, pool: Any, ucid: str, period: str,
+                  floor: int) -> tuple[Any, ...]:
+    """The cache key of one standing answer: the database, site, pilot, period and floor.
+
+    Everything the answer depends on is in it. The DATABASE is in it because the cohort is a
+    database's own: two sites that share a name on two databases are two different cohorts and must
+    never share an entry. It is the pool's ``id`` rather than the pool itself, because a pool need
+    not be hashable; the entry keeps the pool alive, so that id cannot be reused while it stands.
+    The site's server set is in it because the statement binds those names; the period and the
+    floor each select the cohort, not just the reader.
+    """
+    return (str(getattr(site, "key", "") or getattr(site, "name", "") or ""),
+            tuple(_server_list(site)), ucid, period, floor, id(pool))
+
+
+def _remember_standing(key: tuple[Any, ...], started: float, pool: Any, payload: dict) -> None:
+    """File *payload* as *key*'s answer, dropping the oldest entry once over the cap."""
+    _standing_cache[key] = (started, pool, payload)
+    while len(_standing_cache) > STANDING_CACHE_SIZE:
+        oldest = min(_standing_cache, key=lambda entry: _standing_cache[entry][0])
+        _standing_cache.pop(oldest, None)
+
+
+async def _build_standing(site: Any, pool: Any, ucid: str, period: str, floor: int,
+                          key: tuple[Any, ...]) -> dict:
+    """Run one standing read for *key* and cache what it answered.
+
+    The stamp is taken when the read STARTS, so a slow cohort scan keeps its whole window after it
+    lands instead of answering stale the moment it does. A read that raises caches nothing and
+    leaves the key empty, so the next view retries it.
+    """
+    started = time.monotonic()
+    try:
+        answer = await _read_standing(site, pool, ucid, period, floor)
+    finally:
+        _standing_building.pop(key, None)
+    _remember_standing(key, started, pool, answer)
+    return answer
+
+
+def forget_standing_reads() -> None:
+    """Empty the standing cache (the suite's own entry point; a live process never needs it)."""
+    _standing_cache.clear()
+    _standing_building.clear()
+
+
 async def pilot_standing(site: Any, pool: Any, ucid: Any, period: Any = "quarter",
                          floor: int = STANDING_FLOOR) -> dict:
     """One pilot's place in the site's K/D cohort for *period*, with the band cuts around them.
@@ -1153,17 +1495,45 @@ async def pilot_standing(site: Any, pool: Any, ucid: Any, period: Any = "quarter
     (:data:`STANDING_BANDS`). A band whose cohort is too small to have it answers ``None``, which is
     what lets the card name only a target that exists. ``period`` is the bot's own vocabulary and
     the answer states the one it served; a site with no session in the period answers ``size`` 0.
+
+    THE ANSWER IS CACHED for :data:`STANDING_CACHE_TTL` seconds per (database, site, pilot, period,
+    floor): the statement ranks the site's whole K/D cohort, so a page view pays for it at most once
+    per window. Views arriving together share the build already in flight rather than each running
+    the statement, and every caller receives its own copy. An install without the ``missionstats``
+    table is an answer like any other and is cached with it; a read that RAISES is not cached, so
+    the next view retries it.
+    """
+    wanted = str(ucid or "").strip()
+    wanted_floor = max(int(floor), 1)
+    _, resolved = _period_clause(period)
+    key = _standing_key(site, pool, wanted, resolved, wanted_floor)
+    entry = _standing_cache.get(key)
+    if entry is not None and time.monotonic() - entry[0] < STANDING_CACHE_TTL:
+        return copy.deepcopy(entry[2])
+    build = _standing_building.get(key)
+    if build is None or build.done():
+        build = asyncio.ensure_future(
+            _build_standing(site, pool, wanted, resolved, wanted_floor, key))
+        _standing_building[key] = build
+    # shielded: a view that goes away does not cancel the build the others are waiting on
+    return copy.deepcopy(await asyncio.shield(build))
+
+
+async def _read_standing(site: Any, pool: Any, ucid: str, period: str, floor: int) -> dict:
+    """The standing read itself: one statement over the site's cohort for the period.
+
+    *period* arrives resolved and *floor* coerced; resolving the period again answers the same pair.
     """
     clause, resolved = _period_clause(period)
     branch = _METRIC_VIEW if resolved == "all" else _METRIC_RAW
-    params = _params(site, floor=max(int(floor), 1), ucid=str(ucid or ""))
+    params = _params(site, floor=floor, ucid=ucid)
     async with pool.connection() as conn:
         starts = await _table_exists(conn, "missionstats")
         if not starts:
             starts_cte = ""
-        elif (_air_start_source(resolved) == "view"
+        elif (resolved == "all"
               and await _table_exists(conn, "mv_site_air_starts")):
-            starts_cte = _air_start_view_cte(resolved)
+            starts_cte = _AIR_START_VIEW_CTE
         else:
             starts_cte = _starts_cte(resolved)
         if resolved == "all":
@@ -1589,6 +1959,157 @@ async def pilot_profile(site: Any, pool: Any, ucid: str) -> dict:
     }
 
 
+# --------------------------------------------------------------------------- one pilot, one period
+
+#: The counters :func:`pilot_statistics` answers, in the order its statement selects them.
+_PILOT_STAT_KEYS: tuple[str, ...] = (
+    "playtime", "sessions", "missions",
+    "kills", "kills_pvp", "kills_planes", "kills_helicopters", "kills_ships", "kills_sams",
+    "kills_ground", "deaths", "deaths_pvp", "deaths_planes", "deaths_helicopters",
+    "deaths_ships", "deaths_sams", "deaths_ground", "takeoffs", "landings", "ejections",
+    "crashes", "teamkills",
+)
+
+#: ONE pilot's totals for ONE period: the legacy ``/stats`` reader's column set, expressed through
+#: this module's own definitions — ``playtime`` is :data:`_RAW_PLAY` (a session still open counts up
+#: to now) and ``sessions`` is one ``statistics`` row, the seat a pilot took. ``missions`` is the
+#: distinct missions those sessions were flown in. The UCID is an equality term, so
+#: ``idx_statistics_player_ucid`` answers the statement; the server list is the site's.
+_PILOT_STAT_TOTALS_SQL = f"""
+SELECT COALESCE(SUM({_RAW_PLAY}), 0)::bigint AS playtime,
+       COUNT(*) AS sessions,
+       COUNT(DISTINCT s.mission_id) AS missions,
+       COALESCE(SUM(s.kills), 0) AS kills,
+       COALESCE(SUM(s.pvp), 0) AS kills_pvp,
+       COALESCE(SUM(s.kills_planes), 0) AS kills_planes,
+       COALESCE(SUM(s.kills_helicopters), 0) AS kills_helicopters,
+       COALESCE(SUM(s.kills_ships), 0) AS kills_ships,
+       COALESCE(SUM(s.kills_sams), 0) AS kills_sams,
+       COALESCE(SUM(s.kills_ground), 0) AS kills_ground,
+       COALESCE(SUM(s.deaths), 0) AS deaths,
+       COALESCE(SUM(s.deaths_pvp), 0) AS deaths_pvp,
+       COALESCE(SUM(s.deaths_planes), 0) AS deaths_planes,
+       COALESCE(SUM(s.deaths_helicopters), 0) AS deaths_helicopters,
+       COALESCE(SUM(s.deaths_ships), 0) AS deaths_ships,
+       COALESCE(SUM(s.deaths_sams), 0) AS deaths_sams,
+       COALESCE(SUM(s.deaths_ground), 0) AS deaths_ground,
+       COALESCE(SUM(s.takeoffs), 0) AS takeoffs,
+       COALESCE(SUM(s.landings), 0) AS landings,
+       COALESCE(SUM(s.ejections), 0) AS ejections,
+       COALESCE(SUM(s.crashes), 0) AS crashes,
+       COALESCE(SUM(s.teamkills), 0) AS teamkills
+  FROM statistics s
+  JOIN missions m ON m.id = s.mission_id
+ WHERE s.player_ucid = %(ucid)s
+   AND m.{SERVER_FILTER}
+   AND {{period}}
+"""
+
+#: Whether the pilot has ANY session in the period on the site's servers — the flag that tells an
+#: empty answer from a figure of zero.
+_PILOT_STAT_PRESENT_SQL = f"""
+SELECT EXISTS (
+    SELECT 1
+      FROM statistics s
+      JOIN missions m ON m.id = s.mission_id
+     WHERE s.player_ucid = %(ucid)s
+       AND m.{SERVER_FILTER}
+       AND {{period}}
+) AS present
+"""
+
+#: The pilot's rows per AIRFRAME: playtime and session count as the profile page states them, plus
+#: the kills and deaths the airframe was flown for. Ranked on playtime, ties broken by the slot.
+_PILOT_STAT_AIRCRAFT_SQL = f"""
+SELECT s.slot AS aircraft,
+       COALESCE(SUM({_RAW_PLAY}), 0)::bigint AS playtime,
+       COUNT(*) AS sessions,
+       COALESCE(SUM(s.kills), 0) AS kills,
+       COALESCE(SUM(s.deaths), 0) AS deaths
+  FROM statistics s
+  JOIN missions m ON m.id = s.mission_id
+ WHERE s.player_ucid = %(ucid)s
+   AND m.{SERVER_FILTER}
+   AND {{period}}
+ GROUP BY 1
+ ORDER BY 2 DESC NULLS LAST, 1
+"""
+
+#: The pilot's rows per SERVER, same shape, ranked on playtime.
+_PILOT_STAT_SERVER_SQL = f"""
+SELECT m.server_name AS server_name,
+       COALESCE(SUM({_RAW_PLAY}), 0)::bigint AS playtime,
+       COUNT(*) AS sessions,
+       COALESCE(SUM(s.kills), 0) AS kills,
+       COALESCE(SUM(s.deaths), 0) AS deaths
+  FROM statistics s
+  JOIN missions m ON m.id = s.mission_id
+ WHERE s.player_ucid = %(ucid)s
+   AND m.{SERVER_FILTER}
+   AND {{period}}
+ GROUP BY 1
+ ORDER BY 2 DESC NULLS LAST, 1
+"""
+
+
+async def pilot_statistics(site: Any, pool: Any, ucid: Any = "", period: Any = "all") -> dict:
+    """ONE pilot's numbers for ONE period over the site's servers: totals, per airframe, per server.
+
+    This is the LEGACY ``/stats`` reading, scoped and periodised the way the site's other reads are:
+    one UCID (never the other UCIDs of the same Discord link — a link is a search key, not a
+    quantity), the site's servers, and the bot's own period vocabulary
+    (:func:`_period_clause`), so ``period`` means here what it means everywhere else. ``found`` is
+    False when the pilot has no session in the period on the site's servers, and the totals are
+    then zeros rather than absent keys.
+
+    ``totals`` carries ``playtime`` (seconds), ``sessions`` (one ``statistics`` row each),
+    ``missions`` (distinct missions flown), every kill counter of the legacy read with its
+    ``kills_pvp`` figure and the ``kills_pve`` split derived from them, every death counter,
+    ``takeoffs``, ``landings``, ``ejections``, ``crashes`` and ``teamkills``. ``kd_ratio`` and
+    ``pvp_kd_ratio`` are :func:`_kd` — the site's one K/D rule, which answers ``None`` for a pilot
+    with neither a kill nor a death rather than a zero nobody measured. ``per_aircraft`` and
+    ``per_server`` carry playtime, sessions, kills and deaths, and their own K/D by the same rule.
+
+    An EMPTY ``ucid`` answers the zeroed shape with ``found`` False and runs the statements anyway:
+    the read has one code path, and a caller that names nobody is answered by it rather than by a
+    branch beside it.
+    """
+    wanted = str(ucid or "").strip()
+    clause, resolved = _period_clause(period)
+    params = _params(site, ucid=wanted)
+    async with pool.connection() as conn:
+        present = await _fetch_one(conn, _PILOT_STAT_PRESENT_SQL.format(period=clause), params)
+        totals = await _fetch_one(conn, _PILOT_STAT_TOTALS_SQL.format(period=clause), params)
+        aircraft = await _fetch_all(conn, _PILOT_STAT_AIRCRAFT_SQL.format(period=clause), params)
+        servers = await _fetch_all(conn, _PILOT_STAT_SERVER_SQL.format(period=clause), params)
+    figures: dict[str, Any] = {key: _number(totals.get(key)) for key in _PILOT_STAT_KEYS}
+    # the PvE split is the ONE figure the legacy reader states as a total only: its kills are
+    # everything the pilot scored, its ``kills_pvp`` the player kills among them.
+    figures["kills_pve"] = figures["kills"] - figures["kills_pvp"]
+    figures["kd_ratio"] = _kd(figures["kills"], figures["deaths"])
+    figures["pvp_kd_ratio"] = _kd(figures["kills_pvp"], figures["deaths_pvp"])
+    return {
+        "ucid": wanted,
+        "period": resolved,
+        "found": bool(present.get("present")),
+        "totals": figures,
+        "per_aircraft": [
+            {"aircraft": row.get("aircraft") or "",
+             "playtime": _number(row.get("playtime")),
+             "sessions": _number(row.get("sessions")),
+             "kills": _number(row.get("kills")),
+             "deaths": _number(row.get("deaths")),
+             "kd_ratio": _kd(row.get("kills"), row.get("deaths"))} for row in aircraft],
+        "per_server": [
+            {"server_name": row.get("server_name") or "",
+             "playtime": _number(row.get("playtime")),
+             "sessions": _number(row.get("sessions")),
+             "kills": _number(row.get("kills")),
+             "deaths": _number(row.get("deaths")),
+             "kd_ratio": _kd(row.get("kills"), row.get("deaths"))} for row in servers],
+    }
+
+
 # --------------------------------------------------------------------------- pilot search
 
 #: The match is on ``players``; the site scope is a probe of the per-pilot aggregate, whose unique
@@ -1641,6 +2162,9 @@ async def pilot_search(site: Any, pool: Any, query: str, offset: Any = 0) -> dic
 
 #: The site's pilot set, read off the key view: ``mv_site_pilots`` holds one row per (server, pilot)
 #: built from the same join, so the scoped DISTINCT over it is the identical set of pilots.
+#: Both joins are LEFT so a squadron with no members, or whose members never flew here, is still a
+#: row: ``members`` is the roster size and ``active_members`` the flown-here subset. A COUNT over a
+#: NULL side is 0, which is the honest figure for each.
 _SQUADRON_SQL = f"""
 WITH site_players AS (
     SELECT DISTINCT player_ucid
@@ -1648,10 +2172,11 @@ WITH site_players AS (
      WHERE {SERVER_FILTER}
 )
 SELECT sq.id, sq.name, sq.description, sq.image_url,
-       COUNT(DISTINCT sp.player_ucid) AS members
+       COUNT(DISTINCT sm.player_ucid) AS members,
+       COUNT(DISTINCT sp.player_ucid) AS active_members
   FROM squadrons sq
-  JOIN squadron_members sm ON sm.squadron_id = sq.id
-  JOIN site_players sp ON sp.player_ucid = sm.player_ucid
+  LEFT JOIN squadron_members sm ON sm.squadron_id = sq.id
+  LEFT JOIN site_players sp ON sp.player_ucid = sm.player_ucid
  GROUP BY sq.id, sq.name, sq.description, sq.image_url
  ORDER BY LOWER(sq.name), sq.id
 """
@@ -1708,17 +2233,37 @@ def _combined_rating(row: dict, beta: float) -> float | None:
 
 
 async def squadrons(site: Any, pool: Any) -> list[dict]:
-    """The site's squadrons: member count, campaign points, and the combined rating.
+    """The site's squadrons: roster size, active member count, campaign points, and the rating.
 
-    A squadron is on the site when at least one of its members has flown on one of the site's
-    servers; ``members`` counts only those members. ``campaign_points`` sums the ``credits`` rows
-    whose campaign is joined to the site through ``campaigns_servers``. The combined rating is read
-    from ``trueskill`` only while ``plugins.competitive`` is loaded (its table exists) and is NOT
+    Every squadron in the database is listed, flown or not: a squadron with no members, or whose
+    members have never flown on one of the site's servers, is still a row. ``members`` is the
+    squadron's roster size (``COUNT(DISTINCT sm.player_ucid)``), while ``active_members`` counts
+    only the members who have flown here. ``campaign_points`` sums the ``credits`` rows whose
+    campaign is joined to the site through ``campaigns_servers``. The combined rating is read from
+    ``trueskill`` only while ``plugins.competitive`` is loaded (its table exists) and is NOT
     site-scoped — TrueSkill holds one rating per pilot UCID and has no server column, so every site
     reports the same value for the same squadron. ``rating`` is ``None`` when competitive is not
     loaded or no member is rated, and ``rating_available`` states which of the two it is.
+
+    ``[]`` — never an error — when this database has no ``squadrons`` table: the CreditSystem plugin
+    is not loaded, so the vocabulary does not exist and no page can describe it. The existence probe
+    runs on this function's OWN connection, so a caller pays one pool round trip for the answer
+    including the probe.
+
+    THE ANSWER IS CACHED for :data:`OVERVIEW_TTLS`' window of this read, per (database, site, server
+    set): campaign points move at mission end and a roster moves when an operator edits it, so two
+    minutes costs a visitor nothing. An install without the plugin's tables is an answer like any
+    other and is cached with it; a read that RAISES is not cached.
     """
+    return await _overview_answer("squadrons", site, pool,
+                                  lambda: _read_squadrons(site, pool))
+
+
+async def _read_squadrons(site: Any, pool: Any) -> list[dict]:
+    """The squadron list read itself: the roster, the campaign points and the combined rating."""
     async with pool.connection() as conn:
+        if not await _table_exists(conn, "squadrons"):
+            return []
         rows = await _fetch_all(conn, _SQUADRON_SQL, _params(site))
         points = {int(row["squadron_id"]): _number(row.get("campaign_points"))
                   for row in await _fetch_all(conn, _SQUADRON_POINTS_SQL, _params(site))}
@@ -1741,10 +2286,136 @@ async def squadrons(site: Any, pool: Any) -> list[dict]:
         "description": row.get("description") or "",
         "image_url": row.get("image_url") or "",
         "members": _number(row.get("members")),
+        "active_members": _number(row.get("active_members")),
         "campaign_points": points.get(int(row.get("id")), 0),
         "rating": ratings.get(int(row.get("id"))),
         "rating_available": competitive,
     } for row in rows]
+
+
+#: One squadron's roster over the site's servers: the members that have a row on this site, each
+#: with the figures the site's own views state. The site's pilot set comes from ``mv_site_pilots``
+#: (the same join ``squadrons`` scopes on) and the per-pilot figures from ``mv_site_pilot_totals``,
+#: so no statement here aggregates ``statistics`` or ``missionstats`` itself.
+_SQUADRON_ROSTER_SQL = f"""
+WITH site_players AS (
+    SELECT DISTINCT player_ucid
+      FROM mv_site_pilots
+     WHERE {SERVER_FILTER}
+), members AS (
+    SELECT sm.player_ucid
+      FROM squadron_members sm
+      JOIN site_players sp ON sp.player_ucid = sm.player_ucid
+     WHERE sm.squadron_id = %(squadron_id)s
+), totals AS (
+    SELECT ms.player_ucid,
+           SUM(ms.playtime) AS playtime,
+           SUM(ms.takeoffs) AS takeoffs,
+           SUM(ms.kills) AS kills,
+           SUM(ms.deaths_planes + ms.deaths_helicopters + ms.deaths_ships
+               + ms.deaths_sams + ms.deaths_ground) AS deaths
+      FROM mv_site_pilot_totals ms
+     WHERE ms.{SERVER_FILTER}
+     GROUP BY ms.player_ucid
+)
+SELECT p.ucid, p.name, p.last_seen,
+       COALESCE(t.playtime, 0)::bigint AS playtime,
+       COALESCE(t.takeoffs, 0)::bigint AS takeoffs,
+       COALESCE(t.kills, 0)::bigint AS kills,
+       COALESCE(t.deaths, 0)::bigint AS deaths
+  FROM members mb
+  JOIN players p ON p.ucid = mb.player_ucid
+  LEFT JOIN totals t ON t.player_ucid = mb.player_ucid
+ ORDER BY COALESCE(t.playtime, 0) DESC, LOWER(COALESCE(p.name, '')), p.ucid
+"""
+
+#: The credits one squadron's members hold, per member. The campaign join is
+#: :data:`_SQUADRON_POINTS_SQL`'s own, so the split's total is the figure ``squadrons`` states.
+_SQUADRON_CREDITS_SQL = f"""
+SELECT cr.player_ucid AS ucid,
+       COALESCE(SUM(cr.points), 0)::bigint AS points
+  FROM credits cr
+  JOIN campaigns_servers cs ON cs.campaign_id = cr.campaign_id
+ WHERE cs.{SERVER_FILTER}
+   AND cr.player_ucid = ANY(%(ucids)s::text[])
+ GROUP BY 1
+"""
+
+
+def _kd(kills: Any, deaths: Any) -> float | None:
+    """A pilot's K/D over the site: ``kills / deaths``, or the kills themselves when nothing died.
+
+    The rule is :data:`METRIC_SQL`'s ``kd_ratio`` — one definition of the figure on this site — and
+    a member with no recorded sortie at all answers ``None`` (the page prints its dash) rather than
+    a zero that reads as a flown-but-unscored record.
+    """
+    scored = _number(kills)
+    lost = _number(deaths)
+    if not scored and not lost:
+        return None
+    return round(scored / lost, 2) if lost else round(float(scored), 2)
+
+
+async def squadron_detail(site: Any, pool: Any, squadron_id: Any) -> dict | None:
+    """One squadron of the site: its :func:`squadrons` row, its roster and its credit split.
+
+    ``None`` — never an empty page — when the id is not a squadron :func:`squadrons` lists: the row
+    is looked up in that answer, so a squadron with no members, or with no member who flew here, is
+    still served (its roster is empty). ``None`` too when the database has no squadron tables (the
+    CreditSystem plugin is not loaded): the vocabulary does not exist, so no page can describe it.
+
+    ``rank`` and ``total`` are the list page's own order (campaign points, descending), read off the
+    same answer rather than a second query — the masthead states "n of total" and the list states
+    the same standing.
+
+    The roster and the credits list only members with a row on this site's servers, and every
+    figure is the site's own: playtime, takeoffs, kills and deaths come from
+    ``mv_site_pilot_totals``, ``sorties`` is raised to the event stream's start count when the
+    ``missionstats`` plugin is loaded (the site's own definition of a flight), and ``kd`` is
+    :func:`_kd`. ``last_seen`` is the player record's own stamp.
+    """
+    try:
+        wanted = int(squadron_id)
+    except (TypeError, ValueError):
+        return None
+    async with pool.connection() as conn:
+        if not await _table_exists(conn, "squadrons"):
+            return None
+    rows = await squadrons(site, pool)
+    ordered = sorted(rows, key=lambda row: (-int(row.get("campaign_points") or 0),
+                                            str(row.get("name") or "").lower()))
+    found = next((entry for entry in ordered if int(entry.get("id") or 0) == wanted), None)
+    if found is None:
+        return None
+    rank = ordered.index(found) + 1
+    async with pool.connection() as conn:
+        members = await _fetch_all(conn, _SQUADRON_ROSTER_SQL,
+                                   _params(site, squadron_id=wanted))
+        ucids = [str(member.get("ucid")) for member in members if member.get("ucid")]
+        starts = await sortie_starts(conn, site, ucids) if ucids else None
+        credits: dict[str, int] = {}
+        if ucids and await _table_exists(conn, "credits"):
+            for entry in await _fetch_all(conn, _SQUADRON_CREDITS_SQL,
+                                          _params(site, ucids=ucids)):
+                credits[str(entry.get("ucid"))] = int(_number(entry.get("points")))
+    roster: list[dict] = []
+    split: list[dict] = []
+    for member in members:
+        ucid = str(member.get("ucid") or "")
+        takeoffs = _number(member.get("takeoffs"))
+        roster.append({
+            "ucid": ucid,
+            "name": member.get("name") or "",
+            "sorties": max(takeoffs, (starts or {}).get(ucid, 0)),
+            "playtime": _number(member.get("playtime")),
+            "kd": _kd(member.get("kills"), member.get("deaths")),
+            "last_seen": _stamp(member.get("last_seen")),
+        })
+        if ucid in credits:
+            split.append({"ucid": ucid, "name": member.get("name") or "",
+                          "points": credits[ucid]})
+    split.sort(key=lambda entry: (-entry["points"], str(entry["name"]).lower()))
+    return {**found, "rank": rank, "total": len(ordered), "roster": roster, "credits": split}
 
 
 # --------------------------------------------------------------------------- server board
@@ -1790,6 +2461,25 @@ def _active_players(server: Any) -> int:
         return 0
 
 
+async def _board_figures(site: Any, pool: Any) -> dict[str, dict]:
+    """The historical half of the fleet board, from the all-time aggregate, cached briefly.
+
+    The aggregate is refreshed by the userstats plugin's hourly pass, so two views of the same
+    minute cannot differ; the LIVE half of a board row (state, players in slots, mission, clocks)
+    is read per call from the process registry and is never part of this answer, so
+    ``servers_up``/``pilots_flying`` cannot lag. A read that RAISES is not cached.
+    """
+    return await _overview_answer("board_figures", site, pool,
+                                  lambda: _read_board_figures(site, pool))
+
+
+async def _read_board_figures(site: Any, pool: Any) -> dict[str, dict]:
+    """One ``mv_serverstats`` statement, keyed by the server name its rows carry."""
+    async with pool.connection() as conn:
+        rows = await _fetch_all(conn, _BOARD_SQL, _params(site))
+    return {str(row.get("server_name")): dict(row) for row in rows}
+
+
 async def server_board(site: Any, pool: Any, live: Any = None) -> list[dict]:
     """One row per site server: up or not, pilots flying now, all-time playtime and sessions.
 
@@ -1798,11 +2488,13 @@ async def server_board(site: Any, pool: Any, live: Any = None) -> list[dict]:
     The database half is the all-time aggregate ``mv_serverstats`` (refreshed by the userstats
     plugin's hourly refresh), not the raw statistics join. A server with no recorded session is
     still a row, at zero, and every row carries :data:`BOARD_WINDOW_LABEL` as its window.
+
+    THE DATABASE HALF IS CACHED for :data:`OVERVIEW_TTLS`' window of this read, per (database, site,
+    server set); the live half is read on EVERY call, so a board row's live figures are as fresh as
+    the roster itself.
     """
     servers = _server_list(site)
-    async with pool.connection() as conn:
-        rows = await _fetch_all(conn, _BOARD_SQL, _params(site))
-    figures = {str(row.get("server_name")): row for row in rows}
+    figures = await _board_figures(site, pool)
     registry = _live_servers(live)
     board: list[dict] = []
     for name in servers:
@@ -1838,11 +2530,6 @@ LIVE_STALE_TTL = 20
 #: wait on a slow node for a decorative list.
 EXTENSIONS_TIMEOUT = 5.0
 
-#: How long the ``getFog`` RPC may take. It only refines the visibility figure — the weather itself
-#: is already in memory (:func:`_weather_payload`) — so a silent node costs this bound and nothing
-#: else: not the state, not the extensions block, not the schedule.
-FOG_TIMEOUT = 5.0
-
 #: The states ONE block of a live read can be in, beside the payload's own :data:`LIVE_READY` /
 #: :data:`LIVE_DOWN` / :data:`LIVE_FAILED`: ``ready`` carries figures, ``failed`` is a block whose
 #: read did not answer (the page says so in one sentence and draws nothing else of it), and
@@ -1853,15 +2540,8 @@ BLOCK_EMPTY = "empty"
 
 #: The client-integrity switches, in the page's order, as ``(settings key, path, default, in force
 #: when TRUE)``. ``path`` is where the value lives — ``settings`` itself or its ``advanced`` block.
-#: The defaults are the DCS config schema's own, so a server that states nothing reads like one that
-#: states the default.
-LIMIT_FLAGS: tuple[tuple[str, str, bool, bool], ...] = (
-    ("allow_trial_only_clients", "advanced", False, False),
-    ("require_pure_clients", "", True, True),
-    ("require_pure_scripts", "", False, True),
-    ("require_pure_models", "", True, True),
-    ("require_pure_textures", "", True, True),
-)
+#: The table itself lives in :mod:`.readmodels.servers` (imported above) so the one-server
+#: ``/api/v1`` read reports the SAME switches from the same declaration.
 
 #: the statuses a live read can be in besides ``ready``.
 LIVE_PENDING = "pending"
@@ -1885,14 +2565,12 @@ def _float(value: Any) -> float | None:
 
 def _settings(server: Any) -> dict:
     """A server's own settings block as a dict (``{}`` when it carries none)."""
-    settings = getattr(server, "settings", None) if server is not None else None
-    return settings if isinstance(settings, dict) else {}
+    return _shared_settings(server)
 
 
 def _advanced(server: Any) -> dict:
     """The ``advanced`` block of a server's settings as a dict (``{}`` when it carries none)."""
-    block = _settings(server).get("advanced")
-    return block if isinstance(block, dict) else {}
+    return _shared_advanced(server)
 
 
 def _mission_of(server: Any) -> Any:
@@ -1918,27 +2596,43 @@ def _side_counts(server: Any) -> dict[str, int]:
     return counts
 
 
-def _slots(server: Any) -> tuple[dict, dict]:
-    """``(blue, red)`` as ``{"current", "total"}`` — the live count against the mission's own seats.
+def _capacity(reported: int, taken_by_other: int, seats: int | None) -> int:
+    """The seats *reported* can still offer once the other coalition holds *taken_by_other*.
 
-    ``total`` is the mission's ``num_slots_blue`` / ``num_slots_red``; a mission that reports no
-    count answers ``0`` and the page prints no figure rather than a zero seat row.
+    Every player on one side is one fewer seat for the other, and no side can offer more than the
+    server admits; a server that states no ``maxPlayers`` is left with the mission's own count.
+    """
+    if not seats:
+        return reported
+    return max(min(reported, int(seats) - taken_by_other), 0)
+
+
+def _slots(server: Any) -> tuple[dict, dict]:
+    """``(blue, red)`` as ``{"current", "total", "reported"}`` — the live count and the seats left.
+
+    ``total`` is what the side can still fill: the mission's ``num_slots_blue`` / ``num_slots_red``,
+    capped by the seats the server admits (``settings.maxPlayers`` less the bot's observer) MINUS
+    the players the other side already holds. ``reported`` says whether the MISSION has seats on
+    that side at all, so a side whose share the other has used up still prints its own ``0 / 0``
+    instead of the no-slots sentence — that sentence is about the mission, not about occupancy.
     """
     mission = _mission_of(server)
     counts = _side_counts(server)
-    blue_total = _number(getattr(mission, "num_slots_blue", 0)) if mission is not None else 0
-    red_total = _number(getattr(mission, "num_slots_red", 0)) if mission is not None else 0
-    return ({"current": counts["blue"], "total": int(blue_total or 0)},
-            {"current": counts["red"], "total": int(red_total or 0)})
+    seats = _max_players(server)
+
+    def reported(key: str) -> int:
+        return int(_number(getattr(mission, key, 0)) or 0) if mission is not None else 0
+
+    blue_reported, red_reported = reported("num_slots_blue"), reported("num_slots_red")
+    return ({"current": counts["blue"], "reported": bool(blue_reported),
+             "total": _capacity(blue_reported, counts["red"], seats)},
+            {"current": counts["red"], "reported": bool(red_reported),
+             "total": _capacity(red_reported, counts["blue"], seats)})
 
 
 def _max_players(server: Any) -> int | None:
     """The seats a real player can take (``settings.maxPlayers`` less the observer slot), or None."""
-    configured = _number(_settings(server).get("maxPlayers"))
-    if not configured:
-        return None
-    from core.utils.helper import player_slots
-    return player_slots(int(configured))
+    return _shared_max_players(server)
 
 
 def _restart_seconds(server: Any) -> int | None:
@@ -1947,20 +2641,17 @@ def _restart_seconds(server: Any) -> int | None:
     Only a server with a ``restart_time`` and NOT in maintenance reports a countdown; a restart in
     the past answers ``None`` rather than a negative figure.
     """
-    if server is None or bool(getattr(server, "maintenance", False)):
-        return None
-    restart_time = getattr(server, "restart_time", None)
-    if not isinstance(restart_time, datetime):
-        return None
-    return max(int((restart_time - datetime.now(timezone.utc)).total_seconds()), 0)
+    return _shared_restart_seconds(server)
 
 
 def _address(server: Any) -> str:
-    """``public_ip:port`` for a server, or ``''`` when the node reports no address."""
-    node = getattr(server, "node", None) if server is not None else None
-    ip = _text(getattr(node, "public_ip", None))
-    port = _number(getattr(server, "port", None)) if server is not None else 0
-    return f"{ip}:{int(port)}" if ip and port else ""
+    """``public_ip:port`` for a server, or ``''`` when the node reports no address.
+
+    The port is the DCS port players join on (``settings.port``, 10308 when unstated) — the value
+    the Discord status embed prints. ``Server.port`` is NOT it: that field carries the server
+    process's own bot port, the internal RPC port the bot talks to the process on.
+    """
+    return _shared_address(server)
 
 
 def _mission_clock(mission: Any) -> dict[str, str]:
@@ -1975,26 +2666,34 @@ def _mission_clock(mission: Any) -> dict[str, str]:
         return {"date": "", "time": ""}
     elapsed = int(_number(getattr(mission, "mission_time", 0)) or 0)
     start = int(_number(getattr(mission, "start_time", 0)) or 0)
+    if start <= 0:
+        # a mission the bot did not start itself can reach the page with its start time unset, and
+        # a clock counting from midnight reads as "00:00:00" beside a server at 06:50
+        from services.radar.bullseye import start_time_of
+
+        start = start_time_of(getattr(mission, "filename", "") or "")
     date = getattr(mission, "date", None)
     if isinstance(date, datetime):
         moment = datetime.fromtimestamp(date.timestamp() + start + elapsed)
         return {"date": f"{moment:%d %b %Y}", "time": f"{moment:%H:%M:%S}"}
     if not _text(date):
-        return {"date": "", "time": ""}
+        # no date to anchor it, but a start time is still a clock: a mission that begins at 06:50
+        # reads 06:50, never midnight
+        if start <= 0:
+            return {"date": "", "time": ""}
+        return {"date": "", "time": str(timedelta(seconds=max(start + elapsed, 0))).zfill(8)}
     return {"date": _text(date),
             "time": str(timedelta(seconds=max(start + elapsed, 0))).zfill(8)}
 
 
+#: The public spelling of the in-mission clock: the radar page prints the same value the server page
+#: does, so the two cannot disagree about what time it is in a running mission.
+mission_clock = _mission_clock
+
+
 def _limits(server: Any) -> list[dict]:
     """Every client-integrity switch with whether it is IN FORCE, in :data:`LIMIT_FLAGS`' order."""
-    settings = _settings(server)
-    advanced = _advanced(server)
-    rows: list[dict] = []
-    for key, path, default, true_is_in_force in LIMIT_FLAGS:
-        source = advanced if path == "advanced" else settings
-        value = bool(source.get(key, default))
-        rows.append({"key": key, "enabled": value if true_is_in_force else not value})
-    return rows
+    return _shared_limits(server)
 
 
 def _bot_version(server: Any) -> str:
@@ -2016,71 +2715,6 @@ def _plain_version(value: Any) -> str:
     """An extension's version, or ``''`` for the spellings that mean "there is no version"."""
     text = _text(value)
     return "" if text.lower() in ("n/a", "n.a.", "na", "-", "none") else text
-
-
-def _weather_payload(server: Any, fog: Any, answer: Any = None) -> dict | None:
-    """The mission's weather as raw figures, or ``None`` when it reports no weather block.
-
-    The live ``getFog`` reading (when the server answered one) is the visibility, because DYNAMIC
-    weather moves it after the mission starts; the mission's own figure is the fallback.
-
-    ``answer`` is the game server's own ``getWeatherInfo`` reply, used only when the mission object
-    in THIS process carries no weather: a page served from a node that holds a copied mission gets
-    the mission's name and map but not its weather block, and the block would otherwise read as
-    "the mission reports no weather" while the status embed shows it.
-    """
-    mission = _mission_of(server)
-    weather = getattr(mission, "weather", None) if mission is not None else None
-    clouds = getattr(mission, "clouds", None) if mission is not None else None
-    weather = weather if isinstance(weather, dict) else {}
-    clouds = clouds if isinstance(clouds, dict) else {}
-    if answer is not None:
-        remote_weather = answer.get("weather")
-        remote_clouds = answer.get("clouds")
-        if not weather and isinstance(remote_weather, dict):
-            weather = remote_weather
-        if not clouds and isinstance(remote_clouds, dict):
-            clouds = remote_clouds
-    if not weather and not clouds:
-        return None
-    raw_wind = weather.get("wind")
-    wind = raw_wind if isinstance(raw_wind, dict) else {}
-
-    def level(key: str) -> dict | None:
-        branch = wind.get(key)
-        if not isinstance(branch, dict):
-            return None
-        direction = _float(branch.get("dir"))
-        speed = _float(branch.get("speed"))
-        if direction is None or speed is None:
-            return None
-        return {"dir": direction, "speed": speed}
-
-    raw_visibility = weather.get("visibility")
-    visibility = (_float(raw_visibility.get("distance"))
-                  if isinstance(raw_visibility, dict) else None)
-    live_visibility = False
-    if isinstance(fog, dict) and fog.get("visibility") is not None:
-        measured = _float(fog.get("visibility"))
-        if measured is not None:
-            visibility, live_visibility = measured, True
-    raw_preset = clouds.get("preset")
-    preset = raw_preset if isinstance(raw_preset, dict) else {}
-    raw_season = weather.get("season")
-    temperature = (_float(raw_season.get("temperature"))
-                   if isinstance(raw_season, dict) else None)
-    density = clouds.get("density")
-    return {
-        "temperature": temperature,
-        "qnh_mmhg": _float(weather.get("qnh")),
-        "visibility": visibility,
-        "live_visibility": live_visibility,
-        "clouds": {"preset": _text(preset.get("readableName")).split("/")[-1].strip(),
-                   "base": _float(clouds.get("base")),
-                   "density": int(_number(density)) if density is not None else None,
-                   "thickness": _float(clouds.get("thickness"))},
-        "wind": {"ground": level("atGround"), "low": level("at2000"), "high": level("at8000")},
-    }
 
 
 def _extensions_payload(entries: Any) -> list[dict]:
@@ -2471,11 +3105,12 @@ async def server_list(site: Any, pool: Any, live: Any = None) -> list[dict]:
     runtime, restart-in, lock); the historical half is ``mv_serverstats``' all-time
     playtime and session count, read in the SAME statement the site filter binds. A server with no
     recorded session is still a row, at zero.
+
+    The historical half is cached like :func:`server_board`'s — one :data:`OVERVIEW_TTLS` window per
+    (database, site, server set) — while the live half is read on every call.
     """
     names = _server_list(site)
-    async with pool.connection() as conn:
-        rows = await _fetch_all(conn, _BOARD_SQL, _params(site))
-    figures = {str(row.get("server_name")): row for row in rows}
+    figures = await _board_figures(site, pool)
     registry = _live_servers(live)
     fleet = [_server_row(name, registry.get(name), figures.get(name, {})) for name in names]
     fleet.sort(key=lambda row: (0 if row["online"] else 1, row["name"].lower()))
@@ -2656,6 +3291,70 @@ def _rate(value: Any, total: Any) -> float | None:
     return round(float(value or 0) / whole, 2)
 
 
+#: How long one pilot's progress answer stands, in seconds. The read rebuilds the flights from the
+#: event stream — two statements over the pilot's whole history plus the sortie reconstruction —
+#: so a page view pays for it at most once per window.
+PROGRESS_CACHE_TTL = 300.0
+
+#: The most progress answers kept at once. A public site has many pilots and each key is one
+#: pilot on one period of one site, so an unbounded cache would grow with the roster.
+PROGRESS_CACHE_SIZE = 256
+
+#: one cached progress answer per key: ``(monotonic stamp of the read's START, payload)``. The
+#: payload is ``None`` for a database without the ``missionstats`` table — that is an answer, not a
+#: failure: the probe is cached with it.
+_progress_cache: dict[tuple[str, str, str, tuple[str, ...]], tuple[float, dict | None]] = {}
+#: the build in flight per key, so views arriving together share one read instead of one each.
+_progress_building: dict[tuple[str, str, str, tuple[str, ...]], Any] = {}
+
+
+def _progress_key(site: Any, ucid: str, period: str) -> tuple[str, str, str, tuple[str, ...]]:
+    """The cache key of one progress answer: the site, the pilot, the resolved period, the servers.
+
+    Everything the answer depends on is in it. The server set is in it because the statements bind
+    the site's own server names: the same pilot read on two sites is two different answers.
+    """
+    return (str(getattr(site, "key", "") or getattr(site, "name", "") or ""),
+            ucid, period, tuple(_server_list(site)))
+
+
+def _copy_progress(payload: dict | None) -> dict | None:
+    """A caller's own copy of a cached answer: mutating it never changes a later answer."""
+    return None if payload is None else copy.deepcopy(payload)
+
+
+def _remember_progress(key: tuple[str, str, str, tuple[str, ...]], started: float,
+                       payload: dict | None) -> None:
+    """File *payload* as *key*'s answer, dropping the oldest entry once the cache is over its cap."""
+    _progress_cache[key] = (started, payload)
+    while len(_progress_cache) > PROGRESS_CACHE_SIZE:
+        oldest = min(_progress_cache, key=lambda entry: _progress_cache[entry][0])
+        _progress_cache.pop(oldest, None)
+
+
+async def _build_progress(site: Any, pool: Any, ucid: str, period: str,
+                          key: tuple[str, str, str, tuple[str, ...]]) -> dict | None:
+    """Run one progress read for *key* and cache what it answered.
+
+    The stamp is taken when the read STARTS, so a slow rebuild keeps its whole window after it
+    lands instead of answering stale the moment it does. A read that raises caches nothing and
+    leaves the key empty, so the next view retries it.
+    """
+    started = time.monotonic()
+    try:
+        answer = await _read_progress(site, pool, ucid, period)
+    finally:
+        _progress_building.pop(key, None)
+    _remember_progress(key, started, answer)
+    return answer
+
+
+def forget_progress_reads() -> None:
+    """Empty the progress cache (the suite's own entry point; a live process never needs it)."""
+    _progress_cache.clear()
+    _progress_building.clear()
+
+
 async def pilot_progress(site: Any, pool: Any, ucid: Any, period: str = "quarter") -> dict | None:
     """One pilot's flights over time, reconstructed from the events of the site's servers.
 
@@ -2676,15 +3375,42 @@ async def pilot_progress(site: Any, pool: Any, ucid: Any, period: str = "quarter
     ``kd`` is kills per LOST sortie and is ``None`` when nothing was lost; ``return_rate`` is
     returned per sortie and ``None`` when no sortie was flown. Both are rates on purpose: a total
     only ever grows, so it says nothing about progress.
-    """
-    from plugins.missionstats import aar
 
+    THE ANSWER IS CACHED for :data:`PROGRESS_CACHE_TTL` seconds per (site, pilot, period, server
+    set): the reconstruction walks the pilot's whole event stream, so a page view pays for it at
+    most once per window. Views arriving together share the build already in flight rather than
+    each firing the two statements, and every caller receives its own copy. An answer with no
+    panel in it (the ``missionstats`` table is absent) is cached like any other; a read that RAISES
+    is not cached, so the next view retries it.
+
+    A blank ``ucid`` answers ``None`` and touches no statement.
+    """
     wanted = str(ucid or "").strip()
     if not wanted:
         return None
+    _, resolved = _mission_period_clause(period)
+    key = _progress_key(site, wanted, resolved)
+    entry = _progress_cache.get(key)
+    if entry is not None and time.monotonic() - entry[0] < PROGRESS_CACHE_TTL:
+        return _copy_progress(entry[1])
+    build = _progress_building.get(key)
+    if build is None or build.done():
+        build = asyncio.ensure_future(_build_progress(site, pool, wanted, resolved, key))
+        _progress_building[key] = build
+    # shielded: a view that goes away does not cancel the build the others are waiting on
+    return _copy_progress(await asyncio.shield(build))
+
+
+async def _read_progress(site: Any, pool: Any, ucid: str, period: str) -> dict | None:
+    """The progress read itself: the two statements and the sortie reconstruction.
+
+    *period* arrives already resolved; resolving a known period again answers the same pair.
+    """
+    from plugins.missionstats import aar
+
     clause, resolved = _mission_period_clause(period)
     monthly = resolved in PROGRESS_MONTHLY_PERIODS
-    params = _params(site, ucid=wanted, events=list(aar.SORTIE_EVENTS))
+    params = _params(site, ucid=ucid, events=list(aar.SORTIE_EVENTS))
     async with pool.connection() as conn:
         if not await _table_exists(conn, "missionstats"):
             return None
@@ -2736,3 +3462,1121 @@ async def pilot_progress(site: Any, pool: Any, ucid: Any, period: str = "quarter
         "kd": _rate(len(kills), len(lost)),
         "return_rate": _rate(len(returned), len(sorties)),
     }
+
+
+# ------------------------------------------------------- carrier qualifications
+#
+# THE CARRIER READS. ``plugins/greenieboard`` writes one ``traps`` row per LSO-graded pass, joined
+# to ``missions`` for the site scope — the same join every other read uses. Nothing here writes,
+# and a database without that plugin's table answers "no carrier data" instead of an error.
+#
+# THE GRADE VOCABULARY IS THE PLUGIN'S. A grade's colour and its points are read from
+# ``plugins.greenieboard.const.GRADES`` (imported inside the functions, so this module carries no
+# import-time edge into a plugin), never copied here. What this module declares is the RULES over
+# that vocabulary: which grade is a perfect pass, which one is a cut, and every badge threshold.
+
+#: the plugin table every carrier read takes its rows from.
+CARRIER_TABLE = "traps"
+
+#: the calendar days the board's grid covers, today last. UTC days, so two requests in the same
+#: minute render the same grid whatever the host's timezone is.
+#: how many traps the board draws per row — the axis keeps its first *CARRIER_BOARD_TRAPS* columns
+#: rather than 200 that would need a scrollbar, so column 1 is each pilot's first pass on these
+#: servers and the header never starts anywhere but at 1.
+CARRIER_BOARD_TRAPS = 20
+
+#: how many pilots the board draws, ranked first. A board is a leaderboard, not a dump of every
+#: pilot the servers ever saw: this keeps the page bounded when a community numbers in the thousands,
+#: and the rest of the roster is one search or one profile away.
+CARRIER_BOARD_ROWS = 50
+
+#: the fewest traps a pilot needs IN THE WINDOW to be ranked. It guards the average: three lucky
+#: passes would otherwise top a board of two hundred, so a pilot under the floor is listed after
+#: the ranked rows and marked unranked however good their average is.
+CARRIER_RANK_FLOOR = 5
+
+#: the traps ONE page of a pilot's history lists, newest first.
+CARRIER_TRAP_PAGE_SIZE = 50
+
+#: the largest trap sheet this module will hand out, in bytes. A sheet is a plotted PNG of a few
+#: hundred kilobytes; anything past this is not a sheet this page serves, and the statement refuses
+#: it inside the database rather than streaming it here to be measured.
+CARRIER_SHEET_MAX_BYTES = 4 * 1024 * 1024
+
+#: The six carrier badges, each a rule over the pilot's WHOLE trap history on this site:
+#: ``(id, mark, figure, threshold)``. *mark* is the two-or-three characters the badge disc prints
+#: (never translated — it is a glyph, not a word); the badge's NAME is the page's, which marks it for
+#: translation. *figure* names a column of the achievement statement's answer — ``traps``,
+#: ``perfect``, ``night`` (counts), ``wires`` (wires 1-4 each caught once) and ``streak`` (the
+#: longest run of passes without a cut). The badge is earned at *threshold*, and the page prints what
+#: is left until then.
+CARRIER_ACHIEVEMENTS: tuple[tuple[str, str, str, int], ...] = (
+    ("first", "1", "traps", 1),
+    ("century", "100", "traps", 100),
+    ("perfect", "OK", "perfect", 1),
+    ("night", "N", "night", 10),
+    ("wires", "4", "wires", 4),
+    ("clean", "50", "streak", 50),
+)
+
+#: the wire numbers a carrier landing can catch; ``wire`` outside this range is not a caught wire.
+CARRIER_WIRES = (1, 2, 3, 4)
+
+#: The board's order as ONE expression list, shared by both carrier statements so the totals and the
+#: passes are cut from the same ranking: ranked pilots (at least ``rank_floor`` traps) by average
+#: points descending, then the unranked by trap count descending, the lower-cased name breaking
+#: every tie, then the ucid. ``-1`` stands in for a pilot whose points are all NULL, which is where
+#: the page's own figure puts them too.
+_CARRIER_ORDER = f"""ORDER BY (COUNT(*) >= %(rank_floor)s) DESC,
+          CASE WHEN COUNT(*) >= %(rank_floor)s
+               THEN COALESCE(ROUND(AVG(t.points), 2), -1) END DESC NULLS LAST,
+          CASE WHEN COUNT(*) < %(rank_floor)s THEN COUNT(*) END DESC NULLS LAST,
+          LOWER(COALESCE(p.name, '')),
+          t.player_ucid"""
+
+#: One board row: the pilot's whole record on this site's servers (``{airframe}`` is the optional
+#: narrow clause). ``perfect`` is bound as the grade id :func:`_perfect_grade` reads out of the
+#: plugin's vocabulary. The statement carries the board's own order and stops at ``rows`` pilots,
+#: so it never returns a pilot the page does not draw.
+_CARRIER_BOARD_SQL = f"""
+SELECT t.player_ucid AS ucid,
+       COALESCE(p.name, '') AS name,
+       COUNT(*) AS traps,
+       AVG(t.points) AS average_points,
+       COUNT(*) FILTER (WHERE t.grade = %(perfect)s) AS perfect,
+       COUNT(*) FILTER (WHERE t.night) AS night,
+       MAX(t.time) AS last_trap
+  FROM traps t
+  JOIN missions m ON m.id = t.mission_id
+  LEFT JOIN players p ON p.ucid = t.player_ucid
+ WHERE m.{SERVER_FILTER}{{airframe}}
+ GROUP BY t.player_ucid, p.name
+ {_CARRIER_ORDER}
+ LIMIT %(rows)s
+"""
+
+#: The passes the grid draws: one row per pass of the pilots the board keeps, oldest first, each
+#: carrying its ordinal in its pilot's own sequence and stopped at ``traps`` passes. The grid's
+#: x-axis IS the number of traps — column *n* is the pilot's n-th pass on these servers — so the
+#: ordering here is the axis, not a date bucket. The pilot set is the board's own cut, so a pilot
+#: beyond the last drawn row contributes no pass.
+_CARRIER_PASS_SQL = f"""
+WITH board AS (
+    SELECT t.player_ucid AS ucid
+      FROM traps t
+      JOIN missions m ON m.id = t.mission_id
+      LEFT JOIN players p ON p.ucid = t.player_ucid
+     WHERE m.{SERVER_FILTER}{{airframe}}
+     GROUP BY t.player_ucid, p.name
+     {_CARRIER_ORDER}
+     LIMIT %(rows)s
+), numbered AS (
+    SELECT t.player_ucid AS ucid, t.time AS time, t.grade AS grade, t.night AS night,
+           t.points AS points, t.wire AS wire, t.unit_type AS unit_type,
+           ROW_NUMBER() OVER (PARTITION BY t.player_ucid ORDER BY t.time, t.id) AS ordinal
+      FROM traps t
+      JOIN missions m ON m.id = t.mission_id
+      JOIN board b ON b.ucid = t.player_ucid
+     WHERE m.{SERVER_FILTER}{{airframe}}
+)
+SELECT ucid, time, grade, night, points, wire, unit_type, ordinal
+  FROM numbered
+ WHERE ordinal <= %(traps)s
+ ORDER BY ucid, ordinal
+"""
+
+#: The airframes the board can be narrowed to: every ``unit_type`` flown on this site's servers.
+_CARRIER_AIRFRAME_SQL = f"""
+SELECT DISTINCT t.unit_type AS unit_type
+  FROM traps t
+  JOIN missions m ON m.id = t.mission_id
+ WHERE m.{SERVER_FILTER}
+ ORDER BY 1
+"""
+
+#: One pilot's whole record in one row: the totals, and the four figures the badges are rules over.
+#: ``last_cut`` is the run-length trick that makes the clean streak an aggregate — the row's position
+#: minus the position of the last cut at or before it is the number of passes since that cut.
+_CARRIER_RECORD_SQL = f"""
+WITH ordered AS (
+    SELECT t.grade AS grade, t.night AS night, t.points AS points, t.time AS time,
+           t.wire AS wire, ROW_NUMBER() OVER (ORDER BY t.time, t.id) AS seq
+      FROM traps t
+      JOIN missions m ON m.id = t.mission_id
+     WHERE m.{SERVER_FILTER}
+       AND t.player_ucid = ANY(%(ucids)s::text[])
+), marks AS (
+    SELECT seq, grade,
+           MAX(CASE WHEN grade = %(cut)s THEN seq END)
+               OVER (ORDER BY seq ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS last_cut
+      FROM ordered
+)
+SELECT (SELECT COUNT(*) FROM ordered) AS traps,
+       (SELECT p.name FROM players p WHERE p.ucid = ANY(%(ucids)s::text[]) ORDER BY p.ucid
+         LIMIT 1) AS name,
+       (SELECT AVG(points) FROM ordered) AS average_points,
+       (SELECT COUNT(*) FROM ordered WHERE grade = %(perfect)s) AS perfect,
+       (SELECT COUNT(*) FROM ordered WHERE night) AS night,
+       (SELECT MAX(time) FROM ordered) AS last_trap,
+       (SELECT COUNT(DISTINCT wire) FROM ordered WHERE wire IN (1, 2, 3, 4)) AS wires,
+       (SELECT COALESCE(MAX(CASE WHEN grade <> %(cut)s
+                                 THEN seq - COALESCE(last_cut, 0) END), 0) FROM marks) AS streak
+"""
+
+#: One page of a pilot's passes, newest first, without the sheet bytes. Whether a pass carries a
+#: sheet is NOT answered here: the sheet lookup is the page's own statement (:func:`trap_sheets`),
+#: which binds the page's ids and the viewer's UCIDs once instead of annotating every row of a scan.
+_CARRIER_TRAP_SQL = f"""
+SELECT t.id AS id, t.time AS time, t.unit_type AS unit_type, t.grade AS grade,
+       t.points AS points, t.wire AS wire, t.night AS night, t.comment AS comment
+  FROM traps t
+  JOIN missions m ON m.id = t.mission_id
+ WHERE m.{SERVER_FILTER}
+   AND t.player_ucid = ANY(%(ucids)s::text[])
+ ORDER BY t.time DESC, t.id DESC
+ LIMIT %(limit)s OFFSET %(offset)s
+"""
+
+#: Which of ONE page's passes carry a trap sheet the viewer may see: the page's ids and the viewer's
+#: UCIDs in one statement. The ownership rule is the sheet route's own — the same site scope, the
+#: same ``ANY(ucids)`` filter, a non-NULL sheet — so an id the viewer does not own matches no row and
+#: answers as a pass with no sheet. The bytes themselves stay on the sheet route: a page of
+#: thumbnails reads presence here and one image per address it printed.
+_CARRIER_SHEETS_SQL = f"""
+SELECT t.id AS id
+  FROM traps t
+  JOIN missions m ON m.id = t.mission_id
+ WHERE m.{SERVER_FILTER}
+   AND t.id = ANY(%(trap_ids)s::bigint[])
+   AND t.player_ucid = ANY(%(ucids)s::text[])
+   AND t.trapsheet IS NOT NULL
+"""
+
+#: One pass's sheet, filtered by BOTH the site and the pilot the caller must be. The size bound is
+#: applied inside the statement, so an oversized value answers NULL instead of being transferred.
+_CARRIER_SHEET_SQL = f"""
+SELECT CASE WHEN octet_length(t.trapsheet) <= %(max_bytes)s THEN t.trapsheet END AS sheet
+  FROM traps t
+  JOIN missions m ON m.id = t.mission_id
+ WHERE m.{SERVER_FILTER}
+   AND t.id = %(trap_id)s
+   AND t.player_ucid = ANY(%(ucids)s::text[])
+   AND t.trapsheet IS NOT NULL
+"""
+
+
+def _trap_ids(value: Any) -> list[int]:
+    """The pass ids of *value* as sorted ints; anything that is not one is left out."""
+    ids: set[int] = set()
+    for item in (value if isinstance(value, (list, tuple, set, frozenset)) else (value,)):
+        try:
+            ids.add(int(item))
+        except (TypeError, ValueError):
+            continue
+    return sorted(ids)
+
+
+async def trap_sheets(conn: Any, site: Any, trap_ids: Any, ucid: Any) -> set[int]:
+    """The ids among *trap_ids* whose pass carries a sheet *ucid* owns on this site's servers.
+
+    ONE statement for a whole page of rows, whatever the page's length, on the caller's own
+    connection: it binds the page's ids and the whole UCID array a signed-in viewer owns, so a page
+    of fifty thumbnails costs one read instead of fifty plus a probe each. ``ucid`` is the ownership
+    filter (:func:`trap_sheet`'s), so an id the viewer does not own, a pass of another site's server
+    and a NULL sheet all answer as absent — never as an error.
+    """
+    ids = _trap_ids(trap_ids)
+    owners = _ucid_list(ucid)
+    if not ids or not owners:
+        return set()
+    rows = await _fetch_all(conn, _CARRIER_SHEETS_SQL, _params(site, trap_ids=ids, ucids=owners))
+    return {int(row["id"]) for row in rows if row.get("id") is not None}
+
+
+def _grade_specs() -> dict[str, dict]:
+    """``plugins.greenieboard.const.GRADES``, the one grade vocabulary — imported where it is used.
+
+    ``{}`` on a build without that plugin: a read then counts no perfect pass and no cut, which is
+    the honest answer for a database that carries no carrier table either, and never an exception on
+    the way to the page that prints one sentence.
+    """
+    try:
+        from plugins.greenieboard.const import GRADES
+    except ImportError:
+        return {}
+    return dict(GRADES)
+
+
+def _perfect_grade(specs: dict[str, dict] | None = None) -> str:
+    """The grade id that counts as a perfect pass: the one carrying GRADES' highest rating."""
+    grades = _grade_specs() if specs is None else specs
+    rated = {key: float(spec["rating"]) for key, spec in grades.items() if "rating" in spec}
+    return max(rated, key=lambda key: rated[key]) if rated else ""
+
+
+def _cut_grade(specs: dict[str, dict] | None = None) -> str:
+    """The grade id that counts as a cut: the rated grade worth zero points."""
+    grades = _grade_specs() if specs is None else specs
+    for key, spec in grades.items():
+        if "rating" in spec and not float(spec["rating"]):
+            return key
+    return ""
+
+
+def _ucid_list(value: Any) -> list[str]:
+    """One UCID or a collection of them as a list of non-empty strings.
+
+    A pilot's record is keyed by UCID; a signed-in viewer may own several (one Discord link, two
+    player rows), so every carrier statement binds an ARRAY and a single UCID is simply a list of
+    one. That keeps one statement shape for both callers.
+    """
+    if value is None or isinstance(value, (bytes, str, int)):
+        items = [value]
+    else:
+        try:
+            items = list(value)
+        except TypeError:
+            items = [value]
+    return [str(item).strip() for item in items if str(item).strip()]
+
+
+def _airframe_clause(airframe: str | None) -> str:
+    """The bare ``AND`` clause that narrows a statement to one airframe, or nothing for all."""
+    return " AND t.unit_type = %(airframe)s" if airframe else ""
+
+
+def _carrier_pass(row: dict) -> dict:
+    """One pass as the grid draws it: its grade, its night mark, its points, and what the cell's
+    tooltip needs — the day it was flown, and the wire it caught."""
+    wire = row.get("wire")
+    return {"grade": str(row.get("grade") or ""), "night": bool(row.get("night")),
+            "points": _number(row.get("points")), "time": _stamp(row.get("time")),
+            "wire": _number(wire) if wire is not None else None,
+            "ordinal": _number(row.get("ordinal"))}
+
+
+def _carrier_row(row: dict) -> dict:
+    """One board entry from the totals statement's row, with the ranking rule applied.
+
+    The floor counts the pilot's WHOLE record on this site's servers: no pass of theirs is outside
+    a window, so a pilot cannot be listed as unranked over a quiet month.
+    """
+    try:
+        recorded = int(row.get("traps") or 0)
+    except (TypeError, ValueError):
+        recorded = 0
+    average = row.get("average_points")
+    return {
+        "ucid": str(row.get("ucid") or ""),
+        "name": str(row.get("name") or ""),
+        "traps": _number(row.get("traps")),
+        "average_points": round(float(average), 2) if average is not None else None,
+        "perfect": _number(row.get("perfect")),
+        "night": _number(row.get("night")),
+        "last_trap": _stamp(row.get("last_trap")),
+        "ranked": recorded >= CARRIER_RANK_FLOOR,
+        "passes": [],
+    }
+
+
+async def carrier_available(site: Any, pool: Any) -> bool:
+    """Whether this database carries the carrier plugin's ``traps`` table.
+
+    A PROBE, not a figure: a page uses it to decide whether to draw its carrier section at all, and
+    it answers ``False`` — never an error — on an install without the GreenieBoard plugin.
+    """
+    async with pool.connection() as conn:
+        return await _table_exists(conn, CARRIER_TABLE)
+
+
+async def carrier_board(site: Any, pool: Any,
+                        airframe: str | None = None) -> dict | None:
+    """The carrier board: every pilot's record and one grid column per TRAP.
+
+    Each pilot entry carries its WHOLE record on this site's servers — ``traps``, the average
+    points, the perfect and night counts, the newest trap — and that record is what
+    :data:`CARRIER_RANK_FLOOR` guards.
+
+    The grid's x-axis is the NUMBER OF TRAPS, not a calendar: column *n* is a pilot's n-th pass on
+    these servers, oldest on the left, so two pilots side by side show the same ordinal rather than
+    the same day, and a quiet month never opens a hole in the grid. ``passes`` on each entry is that
+    pilot's own sequence, oldest first, one entry per column; a pilot whose sequence is shorter than
+    the board's widest leaves the cells at the END blank. The columns stop at
+    :data:`CARRIER_BOARD_TRAPS` so the board never needs a horizontal scrollbar.
+
+    BOTH cuts are the statements' own: :data:`_CARRIER_BOARD_SQL` carries the board's order and
+    answers at most :data:`CARRIER_BOARD_ROWS` pilots, :data:`_CARRIER_PASS_SQL` keeps the passes of
+    exactly those pilots and answers at most :data:`CARRIER_BOARD_TRAPS` of each. Nothing read here is
+    thrown away, so the cost follows what the page draws rather than the site's whole trap history,
+    and ``pilots`` arrives in the statement's own order.
+
+    Answers ``None`` when the ``traps`` table is absent — the page then prints one sentence instead
+    of an empty grid, and never infers its own visibility from the database.
+    """
+    clause = _airframe_clause(airframe)
+    scope = _params(site, rank_floor=CARRIER_RANK_FLOOR, rows=CARRIER_BOARD_ROWS,
+                    **({"airframe": airframe} if airframe else {}))
+    async with pool.connection() as conn:
+        if not await _table_exists(conn, CARRIER_TABLE):
+            return None
+        totals = await _fetch_all(conn, _CARRIER_BOARD_SQL.format(airframe=clause),
+                                  {**scope, "perfect": _perfect_grade()})
+        passes = await _fetch_all(conn, _CARRIER_PASS_SQL.format(airframe=clause),
+                                  {**scope, "traps": CARRIER_BOARD_TRAPS})
+        airframes = await _fetch_all(conn, _CARRIER_AIRFRAME_SQL, _params(site))
+    rows = {str(row.get("ucid") or ""): _carrier_row(row) for row in totals}
+    for row in passes:
+        entry = rows.get(str(row.get("ucid") or ""))
+        if entry is not None:
+            entry["passes"].append(_carrier_pass(row))
+    ordered = list(rows.values())
+    return {
+        "columns": max((len(row["passes"]) for row in ordered), default=0),
+        "airframes": [str(row.get("unit_type") or "") for row in airframes
+                      if str(row.get("unit_type") or "")],
+        "pilots": ordered,
+        "totals": {
+            "traps": sum(int(row["traps"] or 0) for row in ordered),
+            "pilots": len(ordered),
+            "perfect": sum(int(row["perfect"] or 0) for row in ordered),
+            "night": sum(int(row["night"] or 0) for row in ordered),
+        },
+    }
+
+
+async def carrier_record(site: Any, pool: Any, ucid: Any,
+                         offset: Any = 0) -> dict | None:
+    """One pilot's carrier record on this site's servers, or ``None`` without the plugin's table.
+
+    ``None`` is the INSTALL-level fact and only that: this database carries no ``traps`` table, so
+    the page draws no carrier band at all. A pilot the site knows but who has not trapped here
+    answers a record whose ``totals.traps`` is ``0`` and whose ``traps`` list is empty — the caller
+    prints its own sentence instead of hiding the band.
+
+    ``totals`` are the whole record's; ``traps`` is ONE page of it —
+    :data:`CARRIER_TRAP_PAGE_SIZE` rows, newest first, without the sheet bytes. ``achievements`` are
+    the six badges of :data:`CARRIER_ACHIEVEMENTS`, each earned or pending, computed over the WHOLE
+    history in the same statement as the totals. ``truncated`` says whether another page follows.
+
+    ONE connection for the whole answer, and ONE probe: the trap list does not annotate its rows
+    with sheet presence, :func:`trap_sheets` answers that for the page's ids in one statement, bound
+    to the viewer's own UCIDs (``has_sheet`` per row comes from it). The sheet BYTES are never read
+    here — they belong to the sheet route, one image per address the page printed.
+    """
+    wanted = _ucid_list(ucid)
+    if not wanted:
+        return {}
+    start = _offset(offset)
+    async with pool.connection() as conn:
+        if not await _table_exists(conn, CARRIER_TABLE):
+            return None
+        answer = await _fetch_one(conn, _CARRIER_RECORD_SQL,
+                                  _params(site, ucids=wanted, perfect=_perfect_grade(),
+                                          cut=_cut_grade()))
+        traps = await _fetch_all(conn, _CARRIER_TRAP_SQL,
+                                 _params(site, ucids=wanted, limit=CARRIER_TRAP_PAGE_SIZE,
+                                         offset=start))
+        sheets = await trap_sheets(conn, site, [row.get("id") for row in traps], wanted)
+    average = answer.get("average_points")
+    return {
+        "ucid": wanted[0] if len(wanted) == 1 else "",
+        "name": str(answer.get("name") or ""),
+        "totals": {
+            "traps": _number(answer.get("traps")),
+            "perfect": _number(answer.get("perfect")),
+            "night": _number(answer.get("night")),
+            "average_points": round(float(average), 2) if average is not None else None,
+            "last_trap": _stamp(answer.get("last_trap")),
+        },
+        "traps": [{
+            "id": _number(row.get("id")),
+            "time": _stamp(row.get("time")),
+            "unit_type": str(row.get("unit_type") or ""),
+            "grade": str(row.get("grade") or ""),
+            "points": _number(row.get("points")),
+            "wire": _number(row.get("wire")) if row.get("wire") is not None else None,
+            "night": bool(row.get("night")),
+            "comment": str(row.get("comment") or ""),
+            "has_sheet": _number(row.get("id")) in sheets,
+        } for row in traps],
+        "achievements": [{
+            "id": ident,
+            "mark": mark,
+            "earned": int(_number(answer.get(figure))) >= need,
+            "have": int(_number(answer.get(figure))),
+            "need": need,
+        } for ident, mark, figure, need in CARRIER_ACHIEVEMENTS],
+        "page": start // CARRIER_TRAP_PAGE_SIZE + 1,
+        "truncated": len(traps) >= CARRIER_TRAP_PAGE_SIZE
+                     and start + CARRIER_TRAP_PAGE_SIZE < int(_number(answer.get("traps"))),
+    }
+
+
+async def trap_sheet(site: Any, pool: Any, trap_id: Any, ucid: Any) -> bytes | None:
+    """The trap sheet image of one pass *ucid* flew on this site's servers, or ``None``.
+
+    ``ucid`` is REQUIRED and is the ownership filter, not a lookup: the statement matches the trap's
+    own pilot, so a caller holding somebody else's trap id reaches no row and no bytes are read for
+    it. It takes one UCID or the whole list a signed-in viewer owns (``_ucid_list``). A trap of another site matches no row either (the same ``missions`` join), a NULL sheet
+    matches no row, and a sheet larger than :data:`CARRIER_SHEET_MAX_BYTES` is refused INSIDE the
+    database — the oversized value is never transferred here.
+    """
+    owners = _ucid_list(ucid)
+    if not owners:
+        return None
+    try:
+        wanted = int(trap_id)
+    except (TypeError, ValueError):
+        return None
+    async with pool.connection() as conn:
+        if not await _table_exists(conn, CARRIER_TABLE):
+            return None
+        row = await _fetch_one(conn, _CARRIER_SHEET_SQL,
+                               _params(site, trap_id=wanted, ucids=owners,
+                                       max_bytes=CARRIER_SHEET_MAX_BYTES))
+    sheet = row.get("sheet")
+    return bytes(sheet) if isinstance(sheet, (bytes, bytearray, memoryview)) else None
+
+
+# ------------------------------------------------------------------- tacview replays
+#
+# THE REPLAY READS. ``services/tacview`` (the Tacview service) writes one ``tacview_recordings`` row
+# per exported ACMI file and one ``tacview_aircraft`` row per aircraft in it; nothing here writes.
+# Every statement is scoped by the recording's ``server_name`` — the same rule every other read
+# applies — and never by ``node_name``: one node can serve several instances, and which node holds a
+# file is the download route's business, not the site's.
+#
+# A DATABASE WITHOUT THE INDEX ANSWERS ``None``. The tables belong to the tacview plugin's own
+# schema, so an installation that never loaded it has neither; the probe is the same ``to_regclass``
+# one the carrier reads use, and the page renders its empty state rather than an error.
+
+#: the plugin table every replay read takes its recordings from.
+REPLAYS_TABLE = "tacview_recordings"
+
+#: The plugin table a recording's checkpoints live in. An install that has not run the migration has
+#: no such table, and every clip then takes its from-zero pass instead.
+CHECKPOINTS_TABLE = "tacview_checkpoints"
+
+#: The recordings ONE page of the list holds. A recording is a whole sortie's file, so a page is
+#: smaller than the pilot directory's — twenty-five rows are already a season's evenings.
+REPLAY_PAGE_SIZE = 25
+
+#: The moment a recording was made, as the list prints it: the wall clock, ``recording_time``, for
+#: every file that carries one. ``reference_time`` is only the fallback — it is the recording's own
+#: time zero, which in a mission that ships its own date is that mission's clock, not the evening the
+#: sortie flew. Ordering, the day filters and the printed date all use this one expression.
+REPLAY_RECORDED_AT = "COALESCE(r.recording_time, r.reference_time)"
+
+#: the columns one recording row carries on the list and the detail page alike. ``aircraft`` is the
+#: count of that recording's own rows, read for the page's rows only through the recording's index.
+_REPLAY_COLUMNS = """
+       r.id, r.node_name, r.server_name, r.path, r.size, r.duration, r.title,
+       r.reference_time, r.recording_time, r.data_source, r.data_recorder,
+       (SELECT COUNT(*) FROM tacview_aircraft a WHERE a.recording_id = r.id) AS aircraft
+"""
+
+#: The page's list statement. The scope is the recording's server; the filters are optional
+#: fragments a caller appends (:func:`_replay_terms`). NO window function: a ``COUNT(*) OVER ()``
+#: here makes the executor read EVERY filtered recording before the ``LIMIT`` can answer a page — on
+#: a 60k-recording library that is seconds per page load, and it also forces the per-row aircraft
+#: probe. The total is a SEPARATE statement (:data:`_REPLAY_COUNT_SQL`), so the page's rows come back
+#: in milliseconds and only the figure costs a scan.
+_REPLAY_LIST_SQL = """
+SELECT {columns}
+  FROM tacview_recordings r
+ WHERE {scope}
+{terms}
+ ORDER BY {recorded_at} DESC, r.id DESC
+ LIMIT %(limit)s OFFSET %(offset)s
+"""
+
+#: The total of the FILTERED set, for the page's "N recordings" line and its page links. Its own
+#: statement, on the SAME connection the list used, so paging never needs a second acquisition.
+_REPLAY_COUNT_SQL = """
+SELECT COUNT(*) AS total
+  FROM tacview_recordings r
+ WHERE {scope}
+{terms}
+"""
+
+#: The site scope of a REPLAY row. A recording exported into a directory several instances share
+#: carries no ``server_name`` — the service cannot attribute that file to one server — so those rows
+#: are part of the site's library instead of being dropped by the equality filter. The explicit
+#: ``server`` filter never matches them: it names one server, and they belong to none.
+REPLAY_SCOPE = "(r.server_name = ANY(%(servers)s::text[]) OR r.server_name IS NULL)"
+
+#: One recording of this site's servers, by its own id. ``r.root`` is part of the DETAIL read only:
+#: the download route joins it to the stored relative ``path`` to name the file, while the list has no
+#: use for a server's own directory and never carries it.
+#:
+#: The detail read also answers the two inputs of the page's clip-offer rule: ``has_checkpoint`` (this
+#: recording has one stored checkpoint, so its clip resumes instead of scanning the file from frame
+#: zero) and ``checkpoints_indexed`` (the table holds a row at all). One more column on the same row —
+#: the first is a primary-key lookup, the second an uncorrelated ``EXISTS`` PostgreSQL evaluates once.
+_REPLAY_DETAIL_SQL = f"""
+SELECT {_REPLAY_COLUMNS.strip()}, r.root,
+       EXISTS (SELECT 1 FROM {CHECKPOINTS_TABLE} c WHERE c.recording_id = r.id) AS has_checkpoint,
+       EXISTS (SELECT 1 FROM {CHECKPOINTS_TABLE}) AS checkpoints_indexed
+  FROM tacview_recordings r
+ WHERE r.id = %(recording_id)s
+   AND {REPLAY_SCOPE}
+"""
+
+#: The detail read on an install whose database has no checkpoint table (the plugin never migrated
+#: it). The two clip-offer columns answer FALSE without naming a table that does not exist, so the
+#: page keeps offering every clip it offers today.
+_REPLAY_DETAIL_NO_CHECKPOINTS_SQL = f"""
+SELECT {_REPLAY_COLUMNS.strip()}, r.root,
+       FALSE AS has_checkpoint,
+       FALSE AS checkpoints_indexed
+  FROM tacview_recordings r
+ WHERE r.id = %(recording_id)s
+   AND {REPLAY_SCOPE}
+"""
+
+#: One recording's aircraft, in the order they were created — the order the ACMI declares them.
+_REPLAY_AIRCRAFT_SQL = """
+SELECT a.object_id, a.type, a.name, a.pilot, a.group_name, a.created_offset, a.deleted_offset
+  FROM tacview_aircraft a
+ WHERE a.recording_id = %(recording_id)s
+ ORDER BY a.created_offset, a.object_id
+"""
+
+#: One aircraft row of a recording THIS SITE holds, by its own Tacview object id. The join to the
+#: recording carries the site scope, so a row of another community's server answers no row at all.
+_REPLAY_FLIGHT_SQL = f"""
+SELECT a.object_id, a.pilot, a.created_offset, a.deleted_offset
+  FROM tacview_aircraft a
+  JOIN tacview_recordings r ON r.id = a.recording_id
+ WHERE a.recording_id = %(recording_id)s
+   AND a.object_id = %(object_id)s
+   AND {REPLAY_SCOPE}
+"""
+
+#: One recording's nearest checkpoint at or before a window's start. The JOIN to the recording carries
+#: the site scope, so a checkpoint of another community's server answers no row at all — the same rule
+#: :data:`_REPLAY_FLIGHT_SQL` applies to an aircraft. The state a row holds is the state BEFORE the
+#: frame it names, so resuming there replays at most one checkpoint interval.
+_REPLAY_CHECKPOINT_SQL = f"""
+SELECT c.state, c.source_size, c.source_fingerprint
+  FROM {CHECKPOINTS_TABLE} c
+  JOIN tacview_recordings r ON r.id = c.recording_id
+ WHERE c.recording_id = %(recording_id)s
+   AND c.offset_seconds <= %(start)s
+   AND {REPLAY_SCOPE}
+ ORDER BY c.offset_seconds DESC
+ LIMIT 1
+"""
+
+
+#: The two tables a viewer's pilot names live in: ``players`` holds the name in use and
+#: ``players_hist`` every name that UCID flew under. Both belong to the mission plugin.
+_REPLAY_NAMES_TABLES: tuple[str, ...] = ("players", "players_hist")
+
+#: Every distinct name the UCIDs flew under, lower-cased for the comparison against ``pilot``.
+_REPLAY_NAMES_SQL = """
+SELECT DISTINCT LOWER(p.name) AS name
+  FROM (SELECT name FROM players WHERE ucid = ANY(%(ucids)s::text[])
+        UNION
+        SELECT name FROM players_hist WHERE ucid = ANY(%(ucids)s::text[])) p
+ WHERE p.name IS NOT NULL AND p.name <> ''
+"""
+
+
+def _replay_terms(site: Any, *, pilot: Any, server: Any, date_from: Any, date_to: Any,
+                  pilots: Any, ucids: Any = None) -> tuple[list[str], dict[str, Any]]:
+    """The optional WHERE fragments of the list statement and the parameters they bind.
+
+    *pilot* is a contains term on an aircraft row's pilot (lower-cased and matched with ``STRPOS``,
+    so a name carrying ``%`` or ``_`` narrows on those characters and not on the pattern syntax).
+    *ucids* / *pilots* are the "my tacviews" narrowing of a signed-in viewer: an aircraft row whose
+    ``player_ucid`` is one of the viewer's UCIDs matches, and the name set is the fallback for the
+    rows that carry no UCID at all — a recording indexed before the names could be resolved. *server*
+    is one of the site's own server names. *date_from* / *date_to* are inclusive UTC days on the
+    moment the recording was made (:data:`REPLAY_RECORDED_AT`) — the day the page prints, so a
+    filter never admits a row that shows outside the range.
+    """
+    terms: list[str] = []
+    params: dict[str, Any] = {}
+    wanted = str(server or "").strip()
+    if wanted:
+        terms.append("AND r.server_name = %(server)s")
+        params["server"] = wanted
+    if date_from is not None:
+        terms.append(f"AND {REPLAY_RECORDED_AT} >= %(since)s")
+        params["since"] = date_from
+    if date_to is not None:
+        terms.append(f"AND {REPLAY_RECORDED_AT} < %(until)s")
+        params["until"] = datetime.combine(date_to, datetime.min.time()) + timedelta(days=1)
+    text = str(pilot or "").strip()
+    if text:
+        # STRPOS, not LIKE: the term is a plain contains match, so no metacharacter of the pattern
+        # syntax can change what it matches and the value needs no escaping
+        terms.append("AND EXISTS (SELECT 1 FROM tacview_aircraft a\n"
+                     "                WHERE a.recording_id = r.id\n"
+                     "                  AND STRPOS(LOWER(a.pilot), %(pilot)s) > 0)")
+        params["pilot"] = text.lower()
+    names = sorted({str(name).strip().lower() for name in (pilots or ()) if str(name).strip()})
+    own = sorted({str(ucid).strip() for ucid in (ucids or ()) if str(ucid).strip()})
+    if names or own:
+        matches: list[str] = []
+        if own:
+            matches.append("a.player_ucid = ANY(%(ucids)s::text[])")
+            params["ucids"] = own
+        if names:
+            matches.append("(a.player_ucid IS NULL AND LOWER(a.pilot) = ANY(%(pilots)s::text[]))")
+            params["pilots"] = names
+        terms.append("AND EXISTS (SELECT 1 FROM tacview_aircraft a\n"
+                     "                WHERE a.recording_id = r.id\n"
+                     f"                  AND ({' OR '.join(matches)}))")
+    return terms, params
+
+
+async def replay_recordings(site: Any, pool: Any, *, pilot: Any = None, server: Any = None,
+                            date_from: Any = None, date_to: Any = None, pilots: Any = None,
+                            ucids: Any = None, offset: Any = 0,
+                            limit: int = REPLAY_PAGE_SIZE) -> dict | None:
+    """One page of the site's replays, newest first, with the total of the filtered set.
+
+    ``None`` on a database without the index (the tacview plugin never wrote here): the page then
+    renders its empty state instead of reporting a failure. An empty answer is ``{"rows": [], ...}``
+    with ``total`` 0 — a site whose servers never exported a recording, which is not an error.
+
+    TWO statements, ONE connection: the page's rows (:data:`_REPLAY_LIST_SQL`, no window function, so
+    the ``LIMIT`` really stops early) and then the filtered total (:data:`_REPLAY_COUNT_SQL`, whose
+    scan is the only expensive half — see the constant for why it must not ride on the list).
+    """
+    columns = _REPLAY_COLUMNS.strip()
+    page_offset = _offset(offset)
+    size = max(int(limit), 1)
+    terms, extra = _replay_terms(site, pilot=pilot, server=server, date_from=date_from,
+                                 date_to=date_to, pilots=pilots, ucids=ucids)
+    where = {"scope": REPLAY_SCOPE, "terms": "\n".join(terms)}
+    statement = _REPLAY_LIST_SQL.format(columns=columns, recorded_at=REPLAY_RECORDED_AT, **where)
+    counted = _REPLAY_COUNT_SQL.format(**where)
+    async with pool.connection() as conn:
+        if not await _table_exists(conn, REPLAYS_TABLE):
+            return None
+        rows = await _fetch_all(conn, statement,
+                                _params(site, limit=size, offset=page_offset, **extra))
+        total_row = await _fetch_one(conn, counted, _params(site, **extra))
+    total = int(total_row.get("total") or 0)
+    return {"rows": _plain(rows), "total": total, "offset": page_offset, "limit": size}
+
+
+#: The pilot names the filter box offers, most-flown first. A contains match on the name — the same
+#: comparison the list's own ``pilot`` term makes — so a suggestion always narrows the list it came
+#: from. ``DISTINCT`` is not needed at this level: the GROUP BY already answers one row per name.
+_REPLAY_PILOT_SQL = f"""
+SELECT a.pilot AS name, COUNT(*) AS hits
+  FROM tacview_aircraft a
+  JOIN tacview_recordings r ON r.id = a.recording_id
+ WHERE {REPLAY_SCOPE}
+   AND a.pilot IS NOT NULL
+   AND a.pilot <> ''
+   AND STRPOS(LOWER(a.pilot), %(q)s) > 0
+ GROUP BY a.pilot
+ ORDER BY COUNT(*) DESC, LOWER(a.pilot) ASC
+ LIMIT %(limit)s
+"""
+
+
+async def replay_pilots(site: Any, pool: Any, query: Any, *, limit: int = 25) -> list[dict]:
+    """The pilot names of this site's recordings that contain *query*, most-flown first.
+
+    The filter box's suggestions: the same contains comparison the list's ``pilot`` term makes, so a
+    name offered here always narrows the list it came from. A name is data from a recording, not a
+    player row — a pilot who flew under a name the players table never saw is still offered, because
+    the list would still find their flights.
+
+    An empty query answers nothing: a blank box lists every pilot this site has ever recorded.
+    """
+    term = str(query or "").strip().lower()
+    if not term:
+        return []
+    async with pool.connection() as conn:
+        if not await _table_exists(conn, REPLAYS_TABLE):
+            return []
+        rows = await _fetch_all(conn, _REPLAY_PILOT_SQL,
+                                _params(site, q=term, limit=max(int(limit), 1)))
+    return [{"name": str(row.get("name") or ""), "hits": _number(row.get("hits"))}
+            for row in rows if str(row.get("name") or "").strip()]
+
+
+async def replay_recording(site: Any, pool: Any, recording_id: Any) -> dict | None:
+    """One recording of the site's servers with its aircraft, or ``None``.
+
+    ``None`` answers a recording of another site's servers (the recorded rule), an id that names no
+    row, and a database without the index — the three cases the detail page turns into its own
+    not-found document.
+
+    The answer also carries the clip-offer inputs the page does not read from a recording row of its
+    own: the recording's ``has_checkpoint`` column (on the detail row) and ``checkpoints_indexed``
+    (whether the checkpoint table holds any row at all). Both are ``False`` on an install whose
+    database has no checkpoint table, so the page keeps offering every clip it offers today.
+    """
+    try:
+        wanted = int(recording_id)
+    except (TypeError, ValueError):
+        return None
+    async with pool.connection() as conn:
+        if not await _table_exists(conn, REPLAYS_TABLE):
+            return None
+        checkpoints = await _table_exists(conn, CHECKPOINTS_TABLE)
+        statement = _REPLAY_DETAIL_SQL if checkpoints else _REPLAY_DETAIL_NO_CHECKPOINTS_SQL
+        row = await _fetch_one(conn, statement, _params(site, recording_id=wanted))
+        if not row:
+            return None
+        aircraft = await _fetch_all(conn, _REPLAY_AIRCRAFT_SQL, {"recording_id": wanted})
+    recording = _plain([row])[0]
+    indexed = bool(recording.pop("checkpoints_indexed", False))
+    recording["has_checkpoint"] = bool(recording.get("has_checkpoint"))
+    return {"recording": recording, "aircraft": _plain(aircraft),
+            "checkpoints_indexed": indexed}
+
+
+async def replay_aircraft(site: Any, pool: Any, recording_id: Any, object_id: Any) -> dict | None:
+    """One aircraft row of a recording this site holds: its pilot and its offsets, or ``None``.
+
+    ``None`` answers an object id the recording does not carry, a recording of another site's
+    servers (the join carries the scope), a database without the index, and an id that is not an
+    integer — every case the download route turns into its not-found document.
+    """
+    try:
+        recording = int(recording_id)
+        flight = int(object_id)
+    except (TypeError, ValueError):
+        return None
+    async with pool.connection() as conn:
+        if not await _table_exists(conn, REPLAYS_TABLE):
+            return None
+        row = await _fetch_one(conn, _REPLAY_FLIGHT_SQL,
+                               _params(site, recording_id=recording, object_id=flight))
+    return _plain([row])[0] if row else None
+
+
+async def replay_checkpoint(site: Any, pool: Any, recording_id: Any,
+                            start: Any) -> dict | None:
+    """The nearest stored checkpoint at or before *start* of a recording THIS SITE holds.
+
+    *start* is the clip's window start — the aircraft's ``created_offset`` less the clip's own
+    margin — and the answer is the row the trim resumes from: the packed object state under
+    ``payload``, and the file identity (``source_size``, ``source_fingerprint``) the reader checks
+    before it trusts it.
+
+    ``None`` is a STATE, not a failure: a window that starts before the recording's first checkpoint,
+    a recording of another site's servers (the join carries the scope), an identifier that is not a
+    number, a database without the replay index, and an install that has not migrated the checkpoint
+    table every one of them answer nothing, and the clip then takes its from-zero pass. A clip's
+    bytes never depend on this read.
+    """
+    try:
+        recording = int(recording_id)
+        offset = float(start)
+    except (TypeError, ValueError):
+        return None
+    if not _checkpoints_wanted():
+        return None
+    async with pool.connection() as conn:
+        if not await _table_exists(conn, CHECKPOINTS_TABLE):
+            return None
+        row = await _fetch_one(conn, _REPLAY_CHECKPOINT_SQL,
+                               _params(site, recording_id=recording, start=offset))
+    if not row or not row.get("state"):
+        return None
+    return {"payload": bytes(row["state"]),
+            "source_size": row.get("source_size"),
+            "source_fingerprint": str(row.get("source_fingerprint") or "")}
+
+
+def _checkpoints_wanted() -> bool:
+    """Whether this process's Tacview index sets any checkpoint interval above zero.
+
+    ``index.checkpoint_minutes: 0`` records none, so there is nothing to look for and the statement
+    is not run — an operator who switched the feature off pays no read per clip. A process that does
+    not host the Tacview service cannot know the setting and does ask: one indexed SELECT, which
+    answers no row on such an install.
+    """
+    try:
+        from core import ServiceRegistry
+        from services.tacview.service import TacviewService, roots
+
+        service = ServiceRegistry.get(TacviewService)
+        if service is None:
+            return True
+        settings = getattr(service, "locals", None)
+        if not settings:
+            return True
+        node = service.node
+        configured = roots(settings, node.name, node.locals, node.instances)
+    except Exception:      # an unreadable setting never costs a clip its checkpoint
+        return True
+    return any(find.checkpoint_minutes > 0 for find in configured)
+
+
+async def replay_pilot_names(site: Any, pool: Any, discord_id: Any) -> list[str]:
+    """Every name a signed-in viewer's UCIDs flew under, lower-cased, in a stable order.
+
+    The names come from ``players`` (the name in use) UNION ``players_hist`` (the names it replaced),
+    and the UCIDs come from :func:`my_ucids` — already narrowed to this site's servers. An empty list
+    is the answer for an anonymous viewer, one who never flew here, and a database without either
+    table: the page renders no "mine" control at all in that last case.
+    """
+    async with pool.connection() as conn:
+        for table in _REPLAY_NAMES_TABLES:
+            if not await _table_exists(conn, table):
+                return []
+    ucids = await my_ucids(site, pool, discord_id)
+    if not ucids:
+        return []
+    async with pool.connection() as conn:
+        rows = await _fetch_all(conn, _REPLAY_NAMES_SQL, {"ucids": ucids})
+    return sorted({str(row.get("name")) for row in rows if row.get("name")})
+
+
+
+# ---------------------------------------------------------------- squadron applications
+#
+# An application is NOT a server-scoped figure: it belongs to a squadron and to one pilot, and the
+# squadron is resolved through :func:`squadron_detail`, which already answers ``None`` for a squadron
+# this site does not carry. That resolution is the scope, so these statements carry no
+# ``SERVER_FILTER`` — see EXEMPT_STATEMENTS, which states the same reason.
+
+_SQUADRON_APPLICATION_MINE_SQL = """
+SELECT a.id AS id, a.status AS status, a.message AS message, a.created_at AS created_at,
+       a.decided_at AS decided_at, a.decision_note AS decision_note, a.decided_by_ucid AS decided_by
+  FROM squadron_applications a
+ WHERE a.squadron_id = %(squadron_id)s
+   AND a.player_ucid = ANY(%(ucids)s::text[])
+ ORDER BY a.created_at DESC
+ LIMIT 1
+"""
+
+_SQUADRON_INBOX_SQL = """
+SELECT a.id AS id, a.player_ucid AS ucid, p.name AS name, a.message AS message,
+       a.status AS status, a.created_at AS created_at, a.decided_at AS decided_at,
+       a.decision_note AS decision_note, a.decided_by_ucid AS decided_by
+  FROM squadron_applications a
+  LEFT JOIN players p ON p.ucid = a.player_ucid
+ WHERE a.squadron_id = %(squadron_id)s
+ ORDER BY (a.status = 'pending') DESC, a.created_at DESC
+ LIMIT 200
+"""
+
+_SQUADRON_COMMAND_SQL = """
+SELECT s.co_ucid AS co, s.xo_ucid AS xo, s.name AS name, s.locked AS locked, s.role AS role
+  FROM squadrons s
+ WHERE s.id = %(squadron_id)s
+"""
+
+_SQUADRON_COMMANDED_SQL = """
+SELECT s.id AS id
+  FROM squadrons s
+ WHERE s.co_ucid = ANY(%(ucids)s::text[])
+    OR s.xo_ucid = ANY(%(ucids)s::text[])
+ ORDER BY s.name
+"""
+
+_SQUADRON_APPLY_SQL = """
+INSERT INTO squadron_applications (squadron_id, player_ucid, message)
+VALUES (%(squadron_id)s, %(ucid)s, %(message)s)
+ON CONFLICT (squadron_id, player_ucid) WHERE status = 'pending' DO NOTHING
+RETURNING id
+"""
+
+_SQUADRON_WITHDRAW_SQL = """
+UPDATE squadron_applications
+   SET status = 'withdrawn', decided_at = (NOW() AT TIME ZONE 'UTC')
+ WHERE squadron_id = %(squadron_id)s
+   AND player_ucid = ANY(%(ucids)s::text[])
+   AND status = 'pending'
+RETURNING id
+"""
+
+_SQUADRON_DECIDE_SQL = """
+UPDATE squadron_applications
+   SET status = CASE WHEN %(approve)s THEN 'approved' ELSE 'declined' END,
+       decided_at = (NOW() AT TIME ZONE 'UTC'),
+       decided_by_ucid = %(ucid)s,
+       decision_note = %(note)s,
+       decided_via = %(via)s
+ WHERE id = %(application_id)s
+   AND squadron_id = %(squadron_id)s
+   AND status = 'pending'
+RETURNING id, player_ucid AS ucid, status, decision_note
+"""
+
+_SQUADRON_JOIN_SQL = """
+INSERT INTO squadron_members (squadron_id, player_ucid)
+VALUES (%(squadron_id)s, %(ucid)s)
+ON CONFLICT (squadron_id, player_ucid) DO NOTHING
+"""
+
+
+def _viewer_ucids(value: Any) -> list[str]:
+    """The viewer's UCIDs as the array every statement binds — one entry per linked pilot."""
+    return [str(entry) for entry in (value or ()) if str(entry or "").strip()]
+
+
+async def squadron_application_mine(pool: Any, squadron_id: Any, ucids: Any) -> dict | None:
+    """The viewer's newest application to *squadron_id*, whatever became of it, or ``None``.
+
+    Newest first, one row: a pilot may have an older declined answer and a pending application now,
+    and the live one is the one the page must show.
+    """
+    owners = _viewer_ucids(ucids)
+    if not owners:
+        return None
+    async with pool.connection() as conn:
+        if not await _table_exists(conn, "squadron_applications"):
+            return None
+        rows = await _fetch_all(conn, _SQUADRON_APPLICATION_MINE_SQL,
+                                {"squadron_id": int(squadron_id), "ucids": owners})
+    return rows[0] if rows else None
+
+
+async def squadron_command(pool: Any, squadron_id: Any, ucids: Any) -> dict | None:
+    """The squadron's command row plus the viewer's own rank in it: ``'CO'``, ``'XO'`` or ``None``.
+
+    One question, one answer: the management page and every decision route ask this, so a viewer who
+    is not a commander can never reach a decision by a second path.
+    """
+    async with pool.connection() as conn:
+        if not await _table_exists(conn, "squadrons"):
+            return None
+        rows = await _fetch_all(conn, _SQUADRON_COMMAND_SQL, {"squadron_id": int(squadron_id)})
+    if not rows:
+        return None
+    entry = dict(rows[0])
+    owners = set(_viewer_ucids(ucids))
+    entry["rank"] = ("CO" if str(entry.get("co") or "") in owners
+                     else "XO" if str(entry.get("xo") or "") in owners
+                     else None)
+    return entry
+
+
+async def squadron_application_inbox(pool: Any, squadron_id: Any) -> list[dict]:
+    """Every application to one squadron: the pending ones first, then the decided history."""
+    async with pool.connection() as conn:
+        if not await _table_exists(conn, "squadron_applications"):
+            return []
+        rows = await _fetch_all(conn, _SQUADRON_INBOX_SQL, {"squadron_id": int(squadron_id)})
+    return [dict(row) for row in rows]
+
+
+async def squadrons_commanded(pool: Any, ucids: Any) -> list[int]:
+    """The ids of the squadrons this viewer commands — the door to the management pages."""
+    owners = _viewer_ucids(ucids)
+    if not owners:
+        return []
+    async with pool.connection() as conn:
+        if not await _table_exists(conn, "squadrons"):
+            return []
+        rows = await _fetch_all(conn, _SQUADRON_COMMANDED_SQL, {"ucids": owners})
+    return [int(row.get("id") or 0) for row in rows if row.get("id")]
+
+
+async def apply_to_squadron(pool: Any, squadron_id: Any, ucid: Any, message: str) -> int | None:
+    """Record an application and answer its id, or ``None`` when one is already pending."""
+    async with pool.connection() as conn:
+        rows = await _fetch_all(conn, _SQUADRON_APPLY_SQL,
+                                {"squadron_id": int(squadron_id), "ucid": str(ucid),
+                                 "message": (message or "").strip() or None})
+    return int(rows[0]["id"]) if rows else None
+
+
+async def withdraw_application(pool: Any, squadron_id: Any, ucids: Any) -> bool:
+    """Take back the viewer's pending application; ``False`` when there was none to take back."""
+    owners = _viewer_ucids(ucids)
+    if not owners:
+        return False
+    async with pool.connection() as conn:
+        rows = await _fetch_all(conn, _SQUADRON_WITHDRAW_SQL,
+                                {"squadron_id": int(squadron_id), "ucids": owners})
+    return bool(rows)
+
+
+async def decide_application(pool: Any, squadron_id: Any, application_id: Any, ucid: Any,
+                             approve: bool, note: str, via: str = "site") -> dict | None:
+    """Approve or decline one pending application, and put an approved pilot on the roster.
+
+    ``None`` when the row is no longer pending — the caller must treat that as "somebody decided
+    first", never as a failure — so two commanders clicking at once cannot approve twice or turn an
+    approval back into a decline.
+    """
+    async with pool.connection() as conn:
+        rows = await _fetch_all(conn, _SQUADRON_DECIDE_SQL,
+                                {"application_id": int(application_id),
+                                 "squadron_id": int(squadron_id), "ucid": str(ucid or "") or None,
+                                 "approve": bool(approve), "note": (note or "").strip() or None,
+                                 "via": via})
+        if not rows:
+            return None
+        decided = dict(rows[0])
+        if approve:
+            # the join statement ends in ON CONFLICT DO NOTHING and answers no rows: psycopg raises
+            # "the last operation didn't produce records" when a cursor is iterated over it, which
+            # rolled the whole approval back. It is executed, not fetched.
+            await conn.execute(_SQUADRON_JOIN_SQL,
+                               {"squadron_id": int(squadron_id), "ucid": decided["ucid"]})
+    return decided
+
+
+_DISCORD_ID_SQL = """
+SELECT p.discord_id AS discord_id
+  FROM players p
+ WHERE p.ucid = %(ucid)s
+ LIMIT 1
+"""
+
+
+_PLAYER_NAME_SQL = """
+SELECT p.name AS name
+  FROM players p
+ WHERE p.ucid = %(ucid)s
+ LIMIT 1
+"""
+
+
+async def player_name(pool: Any, ucid: Any) -> str:
+    """The pilot's recorded in-game name, or ``""`` when no ``players`` row carries the UCID.
+
+    A name is a property of the PLAYER record and carries no server column, so this read has no
+    site filter; the caller states the name of the pilot it already scoped. An unlinked or unknown
+    UCID answers ``""`` — the caller's own fallback, never an exception.
+    """
+    if not ucid:
+        return ""
+    async with pool.connection() as conn:
+        rows = await _fetch_all(conn, _PLAYER_NAME_SQL, {"ucid": str(ucid)})
+    if not rows:
+        return ""
+    return str(rows[0].get("name") or "")
+
+
+async def squadron_commanders_ucids(pool: Any, squadron_id: Any) -> list[str]:
+    """The UCIDs of one squadron's CO and XO — the two pilots an application is offered to."""
+    async with pool.connection() as conn:
+        rows = await _fetch_all(conn, _SQUADRON_COMMAND_SQL, {"squadron_id": int(squadron_id)})
+    if not rows:
+        return []
+    entry = dict(rows[0])
+    return [str(entry[key]) for key in ("co", "xo") if str(entry.get(key) or "").strip()]
+
+
+async def discord_id_for_ucid(pool: Any, ucid: Any) -> int | None:
+    """The Discord account a pilot's record is linked to, or ``None`` when it has no link.
+
+    A squadron message is addressed by pilot link, and a pilot who never linked Discord cannot be
+    messaged at all: that is a skip, not an error, and the site's own page carries the answer.
+    """
+    if not ucid:
+        return None
+    async with pool.connection() as conn:
+        rows = await _fetch_all(conn, _DISCORD_ID_SQL, {"ucid": str(ucid)})
+    if not rows:
+        return None
+    try:
+        return int(rows[0].get("discord_id"))
+    except (TypeError, ValueError):
+        return None

@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from conftest import stub_identity, asgi_client, create_app, install_shell, permissions, simple_router
+from services.webservice import registry as registry_module
 from services.webservice.pages import dashboard as dashboard_page
 from services.webservice.pages import instances as instances_page
 from services.webservice.pages import logs as logs_page
@@ -80,12 +81,17 @@ def _nav_is_registered(registrar) -> list:
 
 def test_every_nav_item_declares_the_requirement_of_the_route_it_points_at(shell_with_pages):
     """The nav item and the route read the SAME declaration: the route's capability is the item's,
-    and the item's url is a path the registrar actually owns."""
+    and the item's url is a path the registrar actually owns.
+
+    The url is matched through the registrar's OWN route objects, so a page served by a
+    parameterised path (``/settings/{kind}/{name}``) is proved exactly like a literal one.
+    """
     _app, registrar = shell_with_pages
-    registered = {getattr(route, "path", None) for route in registrar.routes}
     for item in _nav_is_registered(registrar):
-        assert item.url in registered, f"nav offers '{item.label}' at {item.url}, which is no route"
-        declared = registrar.capability_for(path=item.url)
+        assert registrar.serves(item.url), f"nav offers '{item.label}' at {item.url}, which is no route"
+        route = next(route for route in registrar.routes
+                     if registry_module._route_answers(route, item.url))
+        declared = registrar.capability_for(route=route)
         assert declared == item.capability, (
             f"nav item '{item.label}' ({item.url}) declares '{item.capability}' but its route "
             f"declares '{declared}' - the pair has diverged")
@@ -153,22 +159,23 @@ async def test_a_role_without_the_capability_sees_no_item_and_its_route_refuses(
     stub_identity(roles)
 
     assert permissions.visible_nav(registrar.nav, roles) == []
-    assert dashboard_page.nav_groups(registrar, roles, current="/") == [], \
-        "the sidebar rendered a group for a viewer who may be offered nothing"
+    empty = dashboard_page.nav_groups(registrar, roles, current="/")
+    assert empty["pinned"] == [] and empty["groups"] == [], \
+        "the sidebar rendered an entry for a viewer who may be offered nothing"
 
     async with asgi_client(app) as client:
         assert (await client.get("/")).status_code == 403
 
     # the other direction, so the assertions above are not the only thing proved. The console's OWN
-    # pages now come between the root and the probe's pages: the main-menu items only
-    # (Dashboard, Servers, Nodes, Statistics, Players, Music, Bans, Audit, Presets, Settings), in the
-    # order the shell registers them.
+    # pages now come between the root and the probe's pages: the ungrouped entries first (Dashboard,
+    # Statistics), then one run per heading — the order the shell registers them.
     admin = frozenset({"Admin"})
     stub_identity(admin)
     shown = permissions.visible_nav(registrar.nav, admin)
-    assert [item.url for item in shown] == ["/", "/fleet", "/nodes", "/statistics", "/players",
-                                            "/music", "/bans", "/audit", "/presets", "/access",
-                                            "/settings", "/settings/site",
+    assert [item.url for item in shown] == ["/", "/statistics", "/nodes", "/fleet", "/players",
+                                            "/squads", "/bans", "/settings/main/main", "/settings",
+                                            "/settings/site",
+                                            "/presets", "/music", "/access", "/users", "/audit",
                                             "/probe/download", "/probe/settings"]
     async with asgi_client(app) as client:
         assert (await client.get("/")).status_code == 200
@@ -234,17 +241,20 @@ def test_no_two_visible_nav_labels_are_equal_in_any_language():
 #: THE main menu, in the order the shell registers it: name -> url.
 MAIN_MENU: tuple[tuple[str, str], ...] = (
     ("Dashboard", "/"),
-    ("Servers", "/fleet"),
-    ("Nodes", "/nodes"),
     ("Statistics", "/statistics"),
+    ("Nodes", "/nodes"),
+    ("Servers", "/fleet"),
     ("Players", "/players"),
-    ("Music", "/music"),
+    ("Squadrons", "/squads"),
     ("Bans", "/bans"),
-    ("Audit", "/audit"),
-    ("Presets", "/presets"),
-    ("Access", "/access"),
-    ("Settings", "/settings"),
+    ("Main", "/settings/main/main"),
+    ("Plugins & Services", "/settings"),
     ("Public site", "/settings/site"),
+    ("Presets", "/presets"),
+    ("Music", "/music"),
+    ("Access", "/access"),
+    ("User management", "/users"),
+    ("Audit", "/audit"),
 )
 
 #: The pages whose content the Dashboard already carries. They are still PAGES (their routes
@@ -257,16 +267,21 @@ REMOVED_FROM_MENU: tuple[tuple[str, str], ...] = (
 #: The menu labels TRANSLATED, per shipped language, read from the real .mo catalogs. Pinned
 #: exhaustively so a dropped or fuzzy entry (which renders the English msgid) fails here.
 MENU_LABELS_BY_LANGUAGE: dict[str, tuple[str, ...]] = {
-    "en": ("Dashboard", "Servers", "Nodes", "Statistics", "Players", "Music", "Bans", "Audit",
-           "Presets", "Access", "Settings", "Public site"),
-    "de": ("Übersicht", "Server", "Knoten", "Statistik", "Spieler", "Musik", "Sperren", "Audit-Log",
-           "Missions-Presets", "Zugriff", "Einstellungen", "Öffentliche Site"),
-    "es": ("Panel", "Servidores", "Nodos", "Estadísticas", "Jugadores", "Música", "Prohibiciones",
-           "Auditoría", "Preajustes de misión", "Acceso", "Ajustes", "Sitio público"),
-    "ru": ("Обзор", "Серверы", "Узлы", "Статистика", "Игроки", "Музыка", "Баны", "Аудит",
-           "Пресеты миссий", "Доступ", "Настройки", "Публичный сайт"),
-    "cn": ("仪表盘", "服务器", "节点", "统计", "玩家", "音乐", "封禁", "审计", "任务预设", "访问权限", "设置",
-           "公开站点"),
+    "en": ("Dashboard", "Statistics", "Nodes", "Servers", "Players", "Squadrons", "Bans",
+           "Main", "Plugins & Services", "Public site", "Presets", "Music", "Access",
+           "User management", "Audit"),
+    "de": ("Übersicht", "Statistik", "Knoten", "Server", "Spieler", "Staffeln", "Sperren",
+           "Main", "Plugins & Dienste", "Öffentliche Site", "Missions-Presets", "Musik", "Zugriff",
+           "Benutzerverwaltung", "Audit-Log"),
+    "es": ("Panel", "Estadísticas", "Nodos", "Servidores", "Jugadores", "Escuadrones",
+           "Prohibiciones", "Main", "Plugins y servicios", "Sitio público", "Preajustes de misión",
+           "Música", "Acceso", "Gestión de usuarios", "Auditoría"),
+    "ru": ("Обзор", "Статистика", "Узлы", "Серверы", "Игроки", "Эскадрильи", "Баны",
+           "Main", "Плагины и службы", "Публичный сайт", "Пресеты миссий", "Музыка", "Доступ",
+           "Управление пользователями", "Аудит"),
+    "cn": ("仪表盘", "统计", "节点", "服务器", "玩家", "中队", "封禁",
+           "Main", "插件与服务", "公开站点", "任务预设", "音乐", "访问权限", "用户管理",
+           "审计"),
 }
 
 
@@ -328,3 +343,65 @@ def test_the_menu_labels_match_the_dashboard_tab_labels_where_they_name_the_same
             assert (translations.gettext(by_url[url])
                     == translations.gettext(view_layer.TABLE_LABELS[table_key])), \
                 f"{url}: '{language}' renders the two lists differently"
+
+
+# ------------------------------------------------ no console page on the legacy API's surface
+
+def test_no_console_page_path_collides_with_the_legacy_rest_apis_own_routes(shell_with_pages):
+    """THE CENSUS: a console page whose own path the legacy REST API claims is a page no browser can
+    reach while the console sits at ``/``.
+
+    ``plugins/restapi`` registers its surface at its configured ``prefix:`` — ``""`` unless the
+    operator sets one — and a page route is mounted LOW priority, so the peer's normal route wins the
+    shared path. The console is at ``/`` whenever no public site is enabled, and a signed-in browser
+    then reached the API's own auth dependency: ``/squadrons`` answered the console's "Access denied"
+    page on a page the visitor was authorised for. The public site already stays off this vocabulary
+    (``/squads``, ``/rankings``, ``/fleet``); the console's own pages must too.
+
+    The API's paths are read from the plugin's own ``add_secured_api_route`` calls, so an endpoint it
+    gains joins this census without an edit here — a literal list would drift.
+    """
+    from services.webservice import mount as mount_module
+
+    from test_webui_site_public_route import legacy_api_paths
+
+    _app, registrar = shell_with_pages
+    api = set(legacy_api_paths())
+    # the page paths as the pages DECLARED them: the mount the registration carries is removed, so
+    # the comparison holds in both mount modes (console at ``/`` and under ``/console``)
+    console = set()
+    for owner, registration in registrar.registrations.items():
+        if owner in ("site", "installation"):
+            continue
+        base = registration.prefix or ""
+        for path in registration.capabilities:
+            if mount_module.is_fixed(path):
+                continue
+            if base and (path == base or path.startswith(base + "/")):
+                path = path[len(base):] or "/"
+            console.add(path)
+    assert console, "no console page path was examined - the census is vacuous"
+    collisions = sorted(console & api)
+    assert not collisions, (
+        f"the console serves {collisions}, which the legacy REST API also claims at its default root "
+        f"prefix - a page route is LOW priority, so the API wins the shared path and a browser is "
+        f"refused with the console's 'Access denied' page while the console sits at '/'. Move the "
+        f"page off the API's vocabulary, as the site's /squads, /rankings and /fleet already do.")
+
+
+def test_every_nav_page_id_it_declares_has_a_label_and_a_path():
+    """A page id in the vocabulary without a label raises KeyError on the settings page.
+
+    ``site_config`` builds its menu rows by translating ``NAV_LABEL_SOURCE[ident]`` for every id in
+    ``sites.NAV_PAGE_IDS``; an id that joins the vocabulary without a label turns an ordinary visit
+    to Site settings into a 500. The three tables are one vocabulary and must move together.
+    """
+    from services.webservice import site_pages, sites
+
+    declared = set(sites.NAV_PAGE_IDS)
+    assert declared == set(site_pages.NAV_LABELS), (
+        f"nav ids without a label: {sorted(declared - set(site_pages.NAV_LABELS))}")
+    assert declared == set(site_pages.NAV_PATHS), (
+        f"nav ids without a path: {sorted(declared - set(site_pages.NAV_PATHS))}")
+    assert declared <= set(site_pages.SERVED_NAV_IDS), (
+        f"nav ids this build declares but cannot serve: {sorted(declared - set(site_pages.SERVED_NAV_IDS))}")

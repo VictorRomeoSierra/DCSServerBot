@@ -20,8 +20,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from core.action_results import ActionResult, PlayerScreenshotResult
-from core.actions import (AUDIT_NOT_RECORDED, TRANSPORT_WEB, ActionContext, NodeResolution,
-                          ServerResolution, action_available, audit_action, bound_text, call_action,
+from core.actions import (TRANSPORT_WEB, ActionContext, NodeResolution,
+                          ServerResolution, action_available, audit_action, call_action,
                           in_flight_targets, read_action)
 from core.data.const import Status
 # the engine's power-off RECORD, read by :func:`node_power_states` to gate the node row's power pair
@@ -38,6 +38,9 @@ from core.utils.presets import (PRESET_PAIR_SEPARATOR, REFUSAL_NO_PICK, REFUSAL_
                                 preset_option_value, resolve_picked_values, split_preset_entry)
 
 from .. import i18n, mount, permissions, readmodels, session
+# THE ONE-SHOT NOTICE'S SHAPE: built where it is defined (``notices``), never hand-built here, so the
+# keys the template reads as attributes cannot be omitted by any page's own copy.
+from ..notices import APPLY_KEYS, NOTICE_KEY, NOTICE_MAX_CHARS, build_notice, store_notice
 # THE ONE WEATHER FIELD TABLE (``services/webservice/weather_fields.py``): the launch dialog's
 # temporary preset draws its controls from the SAME rows the presets wizard renders, so the two
 # surfaces cannot drift into two sets of labels, units or ranges.
@@ -89,9 +92,9 @@ __all__ = [
     "SERVER_MAINTENANCE_CAPABILITY", "SERVER_CLEAR_MAINTENANCE_CAPABILITY",
     "NOTICE_MAX_CHARS", "CONFIRM_SUFFIX", "CONFIRM_FIELD", "CONFIRM_TEMPLATE", "CONFIRM_MAX_PENDING",
     "ORIGIN_FIELD", "TAB_FIELD", "origin_path", "origin_url", "posted_tab", "tabbed_origin",
-    "SERVER_PAGE_FIELD", "SERVER_PAGE_PLAYERS", "server_page_url", "PLAYER_STRIP_LIMIT",
+    "SERVER_PAGE_FIELD", "SERVER_PAGE_PLAYERS", "server_page_url",
+    "PLAYER_STRIP_LIMIT", "SERVER_STRIP_LIMIT",
     "dialog_back",
-    "ROW_STRIP", "ROW_MENU",
     "NODE_RESTART_CAPABILITY", "NODE_SHUTDOWN_CAPABILITY", "NODE_UPGRADE_CAPABILITY",
     "NODE_OFFLINE_CAPABILITY", "NODE_ONLINE_CAPABILITY",
     "NODE_IN_SERVICE", "NODE_MAINTENANCE", "NODE_POWER_OFF", "NODE_POWER_ON",
@@ -575,10 +578,6 @@ def _upload_cap_message() -> str:
 
 MESSAGE_FIELD_MAX = 1024
 
-NOTICE_KEY = "_action_notice"
-
-NOTICE_MAX_CHARS = 300
-
 #: The most characters the one-shot REVERT payload may occupy in the session cookie. Bounded well
 #: below the browser's ~4 KiB cookie ceiling, and large enough to carry the action's per-field maximum
 #: (``description`` ≤ 2000) plus its JSON overhead. A payload that exceeds this is dropped WHOLE, never
@@ -647,11 +646,14 @@ SERVER_PAGE_PLAYERS = "players"
 CONFIRM_KEY = "_action_confirms"
 CONFIRM_MAX_PENDING = 8
 
-ROW_STRIP = "strip"
-ROW_MENU = "menu"
-
-MENU_NOTE = i18n._("Start and Stop live only here: they act on fewer states than Startup and "
-                   "Shutdown, so they do not earn a place in the strip.")
+#: HOW MANY of a SERVER row's offered controls stay on the row as glyphs before the rest move behind
+#: the `⋮` trigger — the same POSITIONAL split a player row gets from :data:`PLAYER_STRIP_LIMIT`.
+#: SEVEN because a RUNNING, unflagged server offers EIGHT: pause, restart, shutdown, stop,
+#: Maintenance, chat, popup and Delete, in that declaration order. The row keeps the order, so Delete
+#: is LAST — the danger control belongs at the end of the set — and it is the eighth, which is the
+#: one behind the trigger. A row offering seven or fewer gets no trigger at all; a row offering
+#: eight or more puts everything past the seventh in the menu.
+SERVER_STRIP_LIMIT = 7
 
 #: HOW MANY GLYPHS a player row's strip carries before the rest move behind its overflow trigger.
 #: SIX is the row's own set — kick, ban, chat, popup, mute and screenshot, which is exactly what the
@@ -756,7 +758,7 @@ class WriteAction:
     from — so the two halves of the pair are never both offered and never both withheld.
 
     The PRESENTATION half (``key`` the glyph, ``tip`` the native tooltip, ``aria`` the accessible
-    name, ``row`` where the control sits, ``danger`` the hover tint, ``confirm`` whether it goes
+    name, ``danger`` the hover tint, ``confirm`` whether it goes
     through its dialog, and the dialog's own ``warning``/``detail``/``go`` copy) is here rather than
     in a template for the same reason: one declaration, read by the row, by the dialog page and by
     the tests. ``tip``/``aria``/``warning``/``detail``/``go_title`` carry ``{server}``/``players``
@@ -769,7 +771,6 @@ class WriteAction:
     path: str
     label: str
     statuses: tuple[str, ...]
-    row: str = ROW_STRIP
     danger: bool = False
     confirm: bool = False
     #: record EVERY attempt at this action in the audit, including a refusal the ROUTE made before
@@ -826,6 +827,12 @@ class WriteAction:
     #: its copy are declared here. The pick states a mission for THIS launch; the action moves the
     #: rotation pointer to it, which is how ``Server.startup`` selects what it loads.
     mission_select: SelectField | None = None
+    #: whether the DIALOG also draws the LAUNCH PASSWORD row — the DCS password an operator may change
+    #: as part of the same press (masked, with the Configuration tab's eye). The write is the SAME
+    #: ``set_server_config`` the Configuration tab uses, run BEFORE the launch and only when the field
+    #: differs from what the server holds, so a launch that changes nothing writes nothing. Both
+    #: launches declare it: a stopped server is exactly when a password CAN be changed.
+    launch_password: bool = False
     #: whether the DIALOG also draws the TEMPORARY PRESET's weather fields — the second shape of the
     #: same ``preset`` choice its ``select`` names (``TEMPORARY_KEYS``, read from the one field
     #: table). The two are posted under one field and the route refuses a launch that states both.
@@ -901,7 +908,8 @@ class WriteAction:
         dialog route's registration and the capability map (``capabilities``) are three readings of
         it, so a control cannot post directly while its option is rendered on a page nobody reaches.
         """
-        return bool(self.confirm or self.option is not None or self.options or self.form)
+        return bool(self.confirm or self.option is not None or self.options or self.form
+                    or self.mission_select is not None or self.launch_password)
 
 
 #: THE SERVER MESSAGE AUDIENCE — the recipients a server-wide message offers, declared ONCE and read
@@ -1162,6 +1170,9 @@ SERVER_ACTIONS: tuple[WriteAction, ...] = (
                 # row that opened it.
                 mission_select=SelectField(field=MISSION_FIELD, label=MISSION_PICK_LABEL, options=(),
                                            help=MISSION_PICK_HELP),
+                # THE SAME PASSWORD ROW the process-level Start draws: a shutdown server is down, so
+                # the DCS password is writable, and a launch that also sets it is one press.
+                launch_password=True,
                 # THE SAME CHOICE'S SECOND SHAPE: the temporary preset's weather fields, drawn on
                 # this dialog's body from the one field table. Its document rides ``preset`` beside
                 # the select's name, and a launch stating both is refused.
@@ -1174,15 +1185,26 @@ SERVER_ACTIONS: tuple[WriteAction, ...] = (
                               "The other two are /server startup's own choices — whether the "
                               "extensions are applied to the mission, and whether they are applied to "
                               "the uploaded file or to the one the server is on. This is the "
-                              "DCS-level bring-up, not the process-level Start in the row's menu."),
+                              "DCS-level bring-up, not the process-level Start."),
                 go=i18n._("Start up server"),
                 go_title=i18n._("Start up {server} — ends maintenance so the scheduler may start it")),
     WriteAction(key="start", capability="servers.start", qualname="start_server",
                 path="/actions/server/start", label=i18n._("Start"), statuses=("STOPPED",),
                 settled=("RUNNING", "PAUSED"),
-                row=ROW_MENU,
+                # THE MISSION THIS START LOADS. A stopped server is a live DCS process, so its start is
+                # DCS's own ``net.start_server`` handed the settings file: the rotation pointer selects
+                # the mission exactly as it does for Startup (``plugins.mission.actions``).
+                mission_select=SelectField(field=MISSION_FIELD, label=MISSION_PICK_LABEL, options=(),
+                                           help=MISSION_PICK_HELP),
+                # THE PASSWORD THE SAME PRESS MAY CHANGE: a stopped server is exactly when the DCS
+                # password can be written at all, so the row belongs here beside the mission.
+                launch_password=True,
                 tip=i18n._("Start — start a STOPPED server"),
                 aria=i18n._("Start server {server}"),
+                detail=i18n._("The server is stopped. The mission picked here becomes its start "
+                              "mission, and this start loads it; the password row below writes the "
+                              "DCS password first, so the server comes up with the one you set."),
+                go=i18n._("Start server"),
                 hint=i18n._("start a STOPPED server — Startup is the usual one")),
     WriteAction(key="pause", capability=PAUSE_CAPABILITY, qualname="pause_mission",
                 path=PAUSE_PATH, label=i18n._("Pause"), statuses=("RUNNING",),
@@ -1230,15 +1252,14 @@ SERVER_ACTIONS: tuple[WriteAction, ...] = (
                                      "of service, so the scheduler does not bring it back up. Clear "
                                      "it only to shut the server down without keeping it down."),
                 detail=i18n._("It stays SHUTDOWN on every page until a Startup brings it back — "
-                              "this is the graceful stop, not the process-level Stop in the row's "
-                              "menu."),
+                              "this is the graceful stop, not the process-level Stop."),
                 go=i18n._("Shut down"),
                 go_title=i18n._("Shut down {server} — {players} player(s) lose their connection"),
                 go_title_empty=i18n._("Shut down {server}")),
     WriteAction(key="stop", capability="servers.stop", qualname="stop_server",
                 path="/actions/server/stop", label=i18n._("Stop"), statuses=("RUNNING", "PAUSED"),
                 settled=("SHUTDOWN", "STOPPED"),
-                row=ROW_MENU, danger=True, confirm=True,
+                danger=True, confirm=True,
                 tip=i18n._("Stop — stop the server process; players are disconnected"),
                 aria=i18n._("Stop server {server}"),
                 hint=i18n._("stop the server process — players are disconnected"),
@@ -1258,6 +1279,10 @@ SERVER_ACTIONS: tuple[WriteAction, ...] = (
     # the flags' own state pair, gated by ``when_maintenance`` (the ``when_muted`` shape), and they
     # are offered in EVERY server state: a flag is not a power state, so neither the server's
     # ``status`` nor its process being up has anything to say about whether it may be flagged.
+    # They are NOT placed by a ``row=`` marker: the server row splits its offered controls
+    # POSITIONALLY (:data:`SERVER_STRIP_LIMIT`), so these two sit where this declaration order puts
+    # them. On a RUNNING, unflagged row — the widest set, eight controls — the pair's *Maintenance*
+    # is the fifth and lands on the strip.
     #
     # NO CONFIRMATION, and that is the mockup's own rule: neither
     # half kills a process, disconnects a player or loses state — the flag only decides whether the
@@ -1360,7 +1385,7 @@ SERVER_ACTIONS: tuple[WriteAction, ...] = (
 SERVER_NODE_ACTIONS: tuple[WriteAction, ...] = (
     WriteAction(key="delete", capability=SERVER_DELETE_CAPABILITY, qualname="delete_server",
                 path=SERVER_DELETE_PATH, label=i18n._("Delete"), statuses=(),
-                row=ROW_MENU, danger=True, confirm=True, typed_confirm=True, audit_refusals=True,
+                danger=True, confirm=True, typed_confirm=True, audit_refusals=True,
                 option=NodeOption(
                     field=REMOVE_FILES_FIELD,
                     label=i18n._("Also delete the Saved Games directory"),
@@ -2379,11 +2404,13 @@ FORCE_OPTION = NodeOption(field=FORCE_FIELD, label=FORCE_LABEL, default=False, h
 #: and ``Node.upgrade()`` for the trio, and ``take_node_offline``/``bring_node_online`` — the
 #: ``server.maintenance`` pair — for offline/online.
 #:
-#: THE WORDS name the real consequence, per action and per target: every server on the node goes down
-#: with a lifecycle operation, the numbers come from the RESOLVED node (never from the request), and a
-#: node that is down cannot be started from a browser — which is the one honest thing the shutdown
-#: copy has to say. The maintenance pair's words name the SERVER effect (maintenance, stop, start) and
-#: never the node's power: the node's services, this console included, keep running.
+#: THE WORDS name the real consequence, per action and per target: a lifecycle operation ends or
+#: restarts the BOT process on the node while its DCS servers keep running — they are separate
+#: processes, and the node picks them up again when it is back — the numbers come from the RESOLVED
+#: node (never from the request), and a node that is down cannot be started from a browser, which is
+#: the one honest thing the shutdown copy has to say. The maintenance pair's words name the SERVER
+#: effect (maintenance, stop, start) and never the node's power: the node's services, this console
+#: included, keep running.
 #:
 #: UPGRADE IS OFFERED ONLY WHILE THE NODE REPORTS AN UPDATE PENDING, read from the CACHED
 #: background check. ``Node.upgrade_pending()`` is an async git/HTTP check on the local node and an
@@ -2400,53 +2427,65 @@ FORCE_OPTION = NodeOption(field=FORCE_FIELD, label=FORCE_LABEL, default=False, h
 NODE_ACTIONS: tuple[NodeAction, ...] = (
     NodeAction(key="restart", capability=NODE_RESTART_CAPABILITY, qualname="restart_node",
                path="/actions/node/restart", label=i18n._("Restart"), option=FORCE_OPTION,
-               tip=i18n._("Restart node — every server on {node} goes down while the node restarts"),
+               tip=i18n._("Restart node — ends the bot process on {node}; its DCS servers keep "
+                          "running and are picked up again when it is back"),
                aria=i18n._("Restart node {node}"),
-               hint=i18n._("every server on the node goes down"),
-               warning=i18n._("<b>Every server on {node} goes down with it</b> — {servers} server(s) "
-                              "and {players} player(s) are on it right now."),
+               hint=i18n._("ends the bot process; its DCS servers keep running"),
+               warning=i18n._("<b>The bot on {node} stops and comes back.</b> Its {servers} "
+                              "server(s) keep running with {players} player(s) on them, with "
+                              "nothing managing them until the node is back."),
                detail=i18n._("A node restart ends the bot process on that machine; the launcher "
-                             "there brings the node back, and its servers do not: they stay down "
-                             "until somebody starts them again."),
+                             "there brings the node back. Its DCS servers are separate processes: "
+                             "they keep running while the node is down, and the node picks them up "
+                             "again when it is back."),
                master_note=i18n._("<b>This console runs inside that node</b> — restarting it ends "
                                   "the process serving this page, and this window has to be reloaded "
                                   "once the node is back."),
                go=i18n._("Restart node"),
-               go_title=i18n._("Restart {node} — every server on it goes down")),
+               go_title=i18n._("Restart {node} — the bot stops and comes back, its DCS servers "
+                               "keep running")),
     NodeAction(key="shutdown", capability=NODE_SHUTDOWN_CAPABILITY, qualname="shutdown_node",
                path="/actions/node/shutdown", label=i18n._("Shut down"), option=FORCE_OPTION,
-               tip=i18n._("Shut down node — every server on {node} goes down and nothing brings it back"),
+               tip=i18n._("Shut down node — ends the bot process on {node} for good; its DCS "
+                          "servers keep running, with nothing managing them"),
                aria=i18n._("Shut down node {node}"),
-               hint=i18n._("every server on the node goes down, for good"),
-               warning=i18n._("<b>{servers} server(s) on {node} go down and {players} player(s) are "
-                              "disconnected, and nothing brings the node back.</b>"),
+               hint=i18n._("ends the bot process for good; its DCS servers keep running"),
+               warning=i18n._("<b>The bot on {node} stops and nothing brings it back.</b> Its "
+                              "{servers} server(s) keep running with {players} player(s) on them, "
+                              "with nothing managing them until somebody starts the node on that "
+                              "machine."),
                detail=i18n._("A node shutdown ends the bot process on that machine for good: "
                              "somebody has to start the node THERE, at the machine. A node that is "
-                             "down cannot be started from this browser, and its servers stay down "
-                             "with it."),
+                             "down cannot be started from this browser. Its DCS servers are separate "
+                             "processes and keep running, with nothing managing them while the node "
+                             "is down."),
                master_note=i18n._("<b>This console runs inside that node</b> — shutting it down "
                                   "ends the process serving this page, and nothing brings it back "
                                   "until somebody starts the node on that machine."),
                go=i18n._("Shut down node"),
-               go_title=i18n._("Shut down {node} — every server on it goes down")),
+               go_title=i18n._("Shut down {node} — the bot stops for good, its DCS servers keep "
+                               "running")),
     NodeAction(key="upgrade", capability=NODE_UPGRADE_CAPABILITY, qualname="upgrade_node",
                path="/actions/node/upgrade", label=i18n._("Upgrade"), check=True,
                option=FORCE_OPTION,
-               tip=i18n._("Upgrade node — update DCSServerBot on {node} and restart it; every server on "
-                   "it goes down"),
+               tip=i18n._("Upgrade node — update DCSServerBot on {node} and restart it; the bot "
+                          "stops, its DCS servers keep running"),
                aria=i18n._("Upgrade node {node}"),
-               hint=i18n._("update and restart, every server goes down"),
-               warning=i18n._("<b>Every server on {node} goes down with it</b> — {servers} server(s) "
-                              "and {players} player(s) are on it right now."),
-               detail=i18n._("The node is updated and restarted. The console offers Upgrade ONLY "
-                             "while the node itself reports an update pending — it asks every node "
-                             "in the background, never while rendering a page, and this control is "
-                             "gone again once there is nothing to upgrade."),
+               hint=i18n._("update and restart; its DCS servers keep running"),
+               warning=i18n._("<b>The bot on {node} stops for the update and comes back.</b> Its "
+                              "{servers} server(s) keep running with {players} player(s) on them, "
+                              "with nothing managing them while the node is down."),
+               detail=i18n._("The node is updated and restarted, and its DCS servers keep running "
+                             "through it. The console offers Upgrade ONLY while the node itself "
+                             "reports an update pending — it asks every node in the background, "
+                             "never while rendering a page, and this control is gone again once "
+                             "there is nothing to upgrade."),
                master_note=i18n._("<b>This console runs inside that node</b> — upgrading it ends "
                                   "the process serving this page, and this window has to be reloaded "
                                   "once the node is back."),
                go=i18n._("Upgrade node"),
-               go_title=i18n._("Upgrade {node} — every server on it goes down")),
+               go_title=i18n._("Upgrade {node} — the bot updates and restarts, its DCS servers "
+                               "keep running")),
     # ── the POWER pair ───────────────────────────────────
     # NOT a flag control any more. "offline" means THE SERVERS, never the node's own process (that is
     # *Shut down*, above): these two change the SERVERS the node carries and touch no service, so
@@ -3152,9 +3191,17 @@ def server_controls(request: Request, origin: str, *, tab: str = "") -> dict[str
 
     The value is ONE record per row, because the row is ONE component at two widths
     (``templates/_strip.html``): ``strip`` are the icons on the row, ``menu`` the controls the row's
-    overflow trigger opens, and ``wide`` says whether there is a trigger at all. A row whose single
-    applicable control lives in the menu keeps that control's GLYPH rather than paying a click for a
-    one-item menu — so a STOPPED row shows the Start glyph and no trigger.
+    overflow trigger opens, and ``wide`` says whether there is a trigger at all. The split is
+    POSITIONAL, not declarative: :data:`SERVER_STRIP_LIMIT` is how many of the row's offered controls
+    the strip carries, and every control past it goes in the menu. A RUNNING, unflagged server offers
+    eight (pause, restart, shutdown, stop, Maintenance, chat, popup, Delete) in declaration order, so
+    the strip carries the first seven and Delete — last, and the danger control — opens the trigger.
+    A row offering the limit or fewer gets no trigger at all: a STOPPED row's one offered control is
+    the Start glyph on the strip, never a one-item menu.
+
+    ``menu_note`` is EMPTY for the server row: the menu holds whatever did not fit, so a sentence
+    about which controls live there would have to guess (Delete today, a later plugin action
+    tomorrow) and would be wrong for both. The trigger's own label already says *More controls*.
     """
     source = dashboard_page.request_source(request)
     roles = permissions.role_names_for(request)
@@ -3213,18 +3260,16 @@ def server_controls(request: Request, origin: str, *, tab: str = "") -> dict[str
         if not offered and stuck is None:
             continue
         strip = tuple(_control(action, name, token, origin, action.key == pending)
-                      for action in offered if action.row == ROW_STRIP)
+                      for action in offered[:SERVER_STRIP_LIMIT])
         menu = tuple(_control(action, name, token, origin, action.key == pending)
-                     for action in offered if action.row == ROW_MENU)
-        if len(offered) == 1 and not strip:
-            strip, menu = menu, ()
+                     for action in offered[SERVER_STRIP_LIMIT:])
         if stuck is not None:
             strip = (stuck,) + strip
         controls[name] = {"strip": strip, "menu": menu, "wide": bool(strip) and bool(menu),
                           "menu_id": f"act-menu-{index}", "server": name,
                           "in_flight": in_flight,
                           "aria": _sentence(i18n._("More controls for {server}"), server=name),
-                          "menu_note": MENU_NOTE}
+                          "menu_note": ""}
     return controls
 
 
@@ -4820,7 +4865,8 @@ def confirm_context(request: Request, action: WriteAction, name: str, players: i
                     weather_note: dict | None = None,
                     with_select: bool = True,
                     mission_pick: dict | None = None,
-                    mission_note: dict | None = None) -> dict:
+                    mission_note: dict | None = None,
+                    password_field: dict | None = None) -> dict:
     """Everything the confirm dialog's page reads, in one value.
 
     ``origin`` is the page the row that opened this dialog was rendered on: it
@@ -4871,6 +4917,7 @@ def confirm_context(request: Request, action: WriteAction, name: str, players: i
         #: after the block it hides. Every one of them is form-associated to the footer's form
         #: (``form="dlg-form"``), so the submit is still the ONE button at the bottom.
         "body_fields": tuple(([mission_pick] if mission_pick else [])
+                             + ([password_field] if password_field else [])
                              + (list(weather_fields) if action.weather and with_select else [])),
         #: THE PICK AS A SENTENCE, for a rotation holding a single mission: a dropdown with one entry
         #: cannot choose, so the fact is stated (``mission_note``, ``None`` on every other dialog).
@@ -5385,11 +5432,68 @@ async def _startup_mission_pick(request: Request,
     chosen = names[active - 1] if 1 <= active <= len(names) else names[0]
     if len(names) == 1:
         return None, _sentence(MISSION_ONLY_SENTENCE, mission=names[0]), None, chosen
-    field = _dialog_field(MISSION_FIELD, MISSION_PICK_LABEL, kind="select",
+    field = _dialog_field(MISSION_FIELD, MISSION_PICK_LABEL, kind="combo", value=chosen,
                           options=tuple({"value": name, "label": name,
                                          "selected": name == chosen} for name in names),
                           help_text=MISSION_PICK_HELP)
     return field, None, None, chosen
+
+
+#: The launch dialog's password row: ONE name for the form field and the value, so a posted password
+#: can never be read as anything else. It is deliberately NOT the action's own parameter — the write
+#: is ``set_server_config``'s, run by the route BEFORE the launch.
+LAUNCH_PASSWORD_FIELD = "launch_password"
+LAUNCH_PASSWORD_LABEL = i18n._("Server password")
+LAUNCH_PASSWORD_HELP = i18n._("The password a client needs to join. It is written before the server "
+                              "starts. Leave it as it is to keep it, empty it to remove it.")
+
+
+async def _write_launch_password(request: Request, ctx: ActionContext, server: Any,
+                                 form: Any) -> str | None:
+    """Write the launch dialog's password row, and return the refusal text or ``None``.
+
+    THE SAME WRITE the Configuration tab performs — ``set_server_config`` with ONE key — so the DCS
+    password has one writer, one validation table and one audit trail whichever surface changed it.
+    The field carries the stored value (the tab's unprotected shape), so the diff is a string compare
+    against the SAME reader the row was drawn from: an untouched field posts what it showed and writes
+    nothing, and an emptied one posts ``""``, which the config action reads as the explicit clear.
+
+    A refusal is the ACTION's own sentence, returned to be shown as the console's notice: the launch
+    is not attempted, because the operator asked for a password the write would not take and starting
+    anyway would leave the server up with a password nobody chose.
+    """
+    if not _form_has(form, LAUNCH_PASSWORD_FIELD):
+        return None
+    settings = readmodels.safe(lambda: getattr(server, "settings", None), None)
+    current = readmodels.text(readmodels.safe(
+        lambda: server_config.current_setting(settings, "password"), "") or "")
+    posted = readmodels.text(form.get(LAUNCH_PASSWORD_FIELD))
+    if posted == current:
+        return None
+    result = await call_action("set_server_config", ctx, server_name=getattr(server, "name", ""),
+                               values={"password": posted})
+    if not bool(getattr(result, "success", False)):
+        message = readmodels.text(getattr(result, "message", "") or "")
+        return message or i18n.translate(request, REFUSAL_LAUNCH_PASSWORD_FAILED)
+    return None
+
+
+def launch_password_field(server: Any) -> dict:
+    """The DCS password row a launch dialog draws — the server's CURRENT value, masked.
+
+    Read through the Configuration tab's own reader (:func:`serverconfig.current_setting`), so the
+    dialog and the tab can never disagree about what the password is. The field is the
+    UNPROTECTED shape the tab uses for this key (the DCS password is readable by the operator), with
+    the tab's eye: a value nobody can check is a value nobody dares replace.
+
+    Empty against a server that has none is the `None` current setting rendered as an empty box, which
+    is also what a server with no password posts back — unchanged.
+    """
+    settings = readmodels.safe(lambda: getattr(server, "settings", None), None)
+    current = readmodels.text(readmodels.safe(
+        lambda: server_config.current_setting(settings, "password"), "") or "")
+    return _dialog_field(LAUNCH_PASSWORD_FIELD, LAUNCH_PASSWORD_LABEL, kind="password", value=current,
+                         maximum=80, help_text=LAUNCH_PASSWORD_HELP)
 
 
 async def _temporary_fieldset(action: WriteAction, server: Any = None, *,
@@ -5736,8 +5840,9 @@ def node_confirm_context(request: Request, action: NodeAction, name: str, node: 
 
     Same discipline, three differences that are the whole point of a node dialog:
 
-    * the FIGURES are the node's load, not one server's — ``{servers}`` and ``{players}`` are what the
-      operation takes down with it, counted from the caller's own scoped source
+    * the FIGURES are the node's load, not one server's — ``{servers}`` and ``{players}`` are the
+      servers and the people on them that a lifecycle operation leaves running UNMANAGED (and that
+      the power pair and the DCS update stop), counted from the caller's own scoped source
       (:func:`node_load`), never from a field the browser sent;
     * the MASTER row's dialog carries one more sentence (``master_note``). The console runs INSIDE
       the master's process (``services/webservice/service.py``), so restarting or shutting that node
@@ -5881,10 +5986,9 @@ def _remember_notice(request: Request,
     re-parsed from prose: the page renders what the action reported, and a copy change in the action
     cannot make the banner lie.
 
-    The MESSAGE is BOUNDED here, at the point it enters the session, not at each render: the value
-    lives in the signed cookie, so its size is the cookie's size. The clip is VISIBLE — ``bound_text``
-    appends the truncation marker — so a refusal clipped for a crafted target does not read as a whole
-    one.
+    The MESSAGE is BOUNDED where it enters the session, not at each render: the value lives in the
+    signed cookie, so its size is the cookie's size — see :func:`services.webservice.notices.
+    build_notice`, the ONE builder of the shape.
 
     ``refusal`` marks a message the CONSOLE itself composed (a route refusal, see
     :func:`_refusal_notice`), as opposed to the ACTION's own message. It is the ONE fact that decides
@@ -5894,23 +5998,21 @@ def _remember_notice(request: Request,
     """
     data = getattr(result, "data", None) or {}
     audit = readmodels.text(data.get("audit")) if isinstance(data, dict) else ""
-    request.session[NOTICE_KEY] = {
-        "message": bound_text(readmodels.text(getattr(result, "message", "")), NOTICE_MAX_CHARS),
-        "ok": bool(getattr(result, "success", False)),
-        "audit": audit,
-        # an audit that could not be recorded is VISIBLE — never a green banner over a lost trail
-        "audit_warning": audit == AUDIT_NOT_RECORDED,
-        "action": action.label,
+    store_notice(
+        request, readmodels.text(getattr(result, "message", "")),
+        ok=bool(getattr(result, "success", False)),
+        audit=audit,
+        action=action.label,
         # THE ONE-SHOT REVERT: the OLD values of the keys just written, JSON-encoded and bounded, so
         # the page can offer a Revert that re-submits them through the SAME action. Empty for every
         # write that offers none. ``revert_omitted`` is the visible reason a Revert could not be
         # offered (a payload too large to carry) — never a silently inert button.
-        "revert": revert,
-        "revert_omitted": revert_omitted,
+        revert=revert,
+        revert_omitted=revert_omitted,
         # whether the MESSAGE is the console's OWN refusal wording (translatable chrome) rather than
         # the action's own message (composed where the action runs, shown on Discord, verbatim).
-        "refusal": bool(refusal),
-    }
+        refusal=refusal,
+    )
 
 
 def pop_notice(request: Request) -> dict | None:
@@ -5918,6 +6020,12 @@ def pop_notice(request: Request) -> dict | None:
 
     A session value is attacker-controlled data in the sense that it survives a cookie round trip,
     so the shape is re-validated here rather than trusted by the template.
+
+    It is REBUILT through :func:`notices.build_notice` rather than returned as stored: a notice can
+    be older than the running build (the cookie outlives a restart), and the template reads its keys
+    as attributes, so a narrower stored shape answers 500 on whichever page pops it — once, and then
+    again on every reload, because the failed response never persists the pop. Rebuilding makes any
+    stored notice render: unknown fields are dropped and absent ones take the builder's defaults.
     """
     try:
         stored = request.session.pop(NOTICE_KEY, None)
@@ -5925,7 +6033,25 @@ def pop_notice(request: Request) -> dict | None:
         return None
     if not isinstance(stored, dict) or not stored.get("message"):
         return None
-    return stored
+    apply = stored.get("apply")
+    if isinstance(apply, dict) and not APPLY_KEYS <= set(apply):
+        # a partial control would render a form that posts nowhere; the save itself still stands
+        log.warning("Admin web shell: dropped a notice's incomplete apply control: %s",
+                    sorted(APPLY_KEYS - set(apply)))
+        apply = None
+    return build_notice(
+        stored.get("message"),
+        ok=bool(stored.get("ok")),
+        audit=readmodels.text(stored.get("audit")),
+        refusal=bool(stored.get("refusal")),
+        action=readmodels.text(stored.get("action")),
+        revert=readmodels.text(stored.get("revert")),
+        revert_omitted=readmodels.text(stored.get("revert_omitted")),
+        applies=readmodels.text(stored.get("applies")),
+        apply=apply if isinstance(apply, dict) else None,
+        pending=bool(stored.get("pending")),
+        reload=readmodels.text(stored.get("reload")),
+    )
 
 
 #: The wording a ROUTE-recorded out-of-scope refusal carries. It is deliberately the same
@@ -5945,6 +6071,12 @@ REFUSAL_CONFIRM_REQUIRED = i18n._("Not authorized (this action must be confirmed
 #: nothing about the target (the dialog showed it), so it cannot become a second channel that discloses
 #: whether a name exists — and the action never ran.
 REFUSAL_NAME_MISMATCH = i18n._("Not done (the typed name does not match the target).")
+
+#: The refusal a LAUNCH whose password row could not be written owes. It names no cause, because the
+#: action's own sentence is what is shown whenever the action states one; this is the backstop for a
+#: failure that arrived without a message, and it must never read as a success.
+REFUSAL_LAUNCH_PASSWORD_FAILED = i18n._("Not done (the server password could not be written, so "
+                                        "nothing was started).")
 
 #: The refusal a crafted POST meets when it names a DGSA entry as its EDIT target. The console renders
 #: NO Edit control on such a row, and this is the door behind that omission: a DGSA ban is never
@@ -7506,7 +7638,10 @@ async def mission_confirm_context(request: Request, action: WriteAction, server:
         # form-associated to the footer's `dlg-form` (the template's `field_input(field, 'dlg-form')`),
         # so the footer carries exactly one cancel and one primary — the options are NOT posted ahead of
         # the primary button, which is what pushed the primary out of the footer row's line.
-        body_inputs.append({"type": "select", "name": MISSION_PATH_FIELD, "id": "path-dialog",
+        # The picker is the console's COMBO BOX, the same control the launch dialogs draw: a text field
+        # carrying the file list as its suggestions, so a server with hundreds of missions can be
+        # narrowed by typing instead of scrolled. It posts the same path a select posted.
+        body_inputs.append({"type": "combo", "name": MISSION_PATH_FIELD, "id": "path-dialog",
                             "label": i18n._("Mission file already on this server"), "options": picker,
                             "required": True, "max": 0, "checked": False, "value": "",
                             "help": i18n._("Only files NOT already in the rotation are offered.")})
@@ -7898,6 +8033,18 @@ def _handler(action: WriteAction):
             forget_awaiting_change("server", name)   # nothing will run: no expectation to keep
             _refusal_notice(request, action, refusal)
             raise HTTPException(status_code=400, detail=refusal)
+        # THE LAUNCH PASSWORD ROW'S WRITE. It comes AFTER every refusal that would stop the launch
+        # (a refused launch must not have changed the password) and BEFORE the launch itself, through
+        # the ONE action that writes the DCS config — the Configuration tab's own ``set_server_config``,
+        # so there is one writer and one trail for that file. A refusal here stops the WHOLE press:
+        # nothing launches, and the operator is told why. An unchanged field writes nothing, which is
+        # why the row can be drawn on every launch without turning a start into a config write.
+        if action.launch_password and resolution.is_found:
+            refusal = await _write_launch_password(request, ctx, resolution.server, form)
+            if refusal is not None:
+                forget_awaiting_change("server", name)
+                _refusal_notice(request, action, refusal)
+                raise HTTPException(status_code=400, detail=refusal)
         if resolution.is_found:
             # ``audit_result`` is the DECLARATION's own fact (``WriteAction.self_audited``): True for
             # the plugin's power/mission actions, which do not write a trail themselves and which
@@ -7986,9 +8133,17 @@ def _confirm_handler(action: WriteAction):
         weather_note = None
         mission = ""
         offers_weather = True
-        if action.key == "startup":
+        if action.key in ("startup", "start"):
             mission_pick, mission_note, weather_note, mission = await _startup_mission_pick(request, name)
             offers_weather = weather_note is None
+        # THE LAUNCH PASSWORD ROW. Drawn on the same rule the Configuration tab uses for its own
+        # Save: the action exists in this installation (``config_write_available``). Who may actually
+        # write is the ACTION's decision, and it answers with its own typed sentence — the console
+        # never invents a second authorization rule in front of it (a scoped manager is allowed on
+        # parts of the config, a DCS Admin is refused, and that belongs to ``_authorised``).
+        password_field = None
+        if action.launch_password and config_write_available():
+            password_field = launch_password_field(resolution.server)
         weather_fields = (await _weather_fields(request, resolution.server)
                           if action.key == "startup" and offers_weather else ())
         # the temporary preset's control choices come from the SAME node read the pick uses; the read's
@@ -8005,7 +8160,8 @@ def _confirm_handler(action: WriteAction):
         dialog = confirm_context(request, action, name, players_on(resolution.server), token, origin,
                                  tab, weather_fields, temporary, weather_note,
                                  with_select=offers_weather,
-                                 mission_pick=mission_pick, mission_note=mission_note)
+                                 mission_pick=mission_pick, mission_note=mission_note,
+                                 password_field=password_field)
         # no-store: the dialog is a console page too, and a browser must re-render it rather than
         # serve it from its cache (the console's pages set this for themselves; `live.py` does the
         # same for its poll).
@@ -10068,6 +10224,18 @@ def _identity(request: Request) -> Identity | None:
     return manager.authenticate(request)
 
 
+def web_pool() -> Any:
+    """The webservice's OWN database pool, or ``None`` before the service started one.
+
+    The ONE accessor every web context builder calls, so a console read resolves the same pool the
+    public site does and neither can reach the node's. ``None`` is the honest answer for a console
+    served without a pool: its reads then render their empty state.
+    """
+    from services.webservice import db_pool
+
+    return db_pool.pool()
+
+
 def context_for(request: Request) -> ActionContext:
     """The seam's context for a READ page: the request's own resolved roles and scope.
 
@@ -10076,12 +10244,16 @@ def context_for(request: Request) -> ActionContext:
     and the roles/scope resolvers are the very facts the gate and the sidebar read. No audit actor is
     set — a read writes no trail. A WRITE keeps using :func:`_context`, which requires a resolvable
     identity so its trail can name the actor.
+
+    The READ POOL is the webservice's own (:func:`web_pool`), never the node's: a page — however
+    slow, however many visitors — must not be able to take a connection the bot's own work needs.
     """
     source = dashboard_page.request_source(request)
     ctx = ActionContext(node=_node(), bus=_Cluster(source))
     ctx._scope = permissions.scope_for(request)
     ctx._roles = permissions.role_names_for(request)
     ctx._transport = TRANSPORT_WEB
+    ctx._db_pool = web_pool()
     return ctx
 
 

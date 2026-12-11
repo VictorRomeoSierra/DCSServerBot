@@ -189,7 +189,7 @@ def test_every_wrapped_string_is_in_the_shipped_catalogs(tmp_path):
     assert extracted, "the extractor found no translatable strings at all"
  # the wrapped strings are all present (spot-check a few from each slice, so a broken extractor
  # — or a template whose new ``{% trans %}``/``_`` was never extracted — is loud)
-    for expected in ("Command Center", "Sign in", "Sign out", "Language", "Dashboard", "Operations",
+    for expected in ("Command Center", "Sign in", "Sign out", "Language", "Dashboard",
  # card I7: the breadcrumb's group word — the page label it joins is reused,
  # never a second msgid (the pages' own titles are the ones already listed here)
                      "Cluster",
@@ -248,8 +248,8 @@ def test_every_wrapped_string_is_in_the_shipped_catalogs(tmp_path):
                      "The bot log, full width, with the same level filter and placement as the "
                      "dashboard.",
                      "Every node in the cluster, with the instances and servers it carries. Acting "
-                     "on a node takes every server on it down with it, so check the servers before "
-                     "you act.",
+                     "on a node restarts or ends the bot on it — its DCS servers keep running, and "
+                     "taking servers offline is the control that stops them.",
  # slice 5 (card I5): the row buttons (the strip and the download control), the
  # served JavaScript map, the strip's own chrome, and the two trimmed leads
                      "Restart — players currently flying lose their sortie", "Restart server {server}",
@@ -261,8 +261,6 @@ def test_every_wrapped_string_is_in_the_shipped_catalogs(tmp_path):
                      "Download the bot log of node {node}",
                      "Download log — hand over {node}'s own bot log file as a download",
                      "{label} — an action on {name} is running; this can take a moment",
-                     "Start and Stop live only here: they act on fewer states than Startup and "
-                     "Shutdown, so they do not earn a place in the strip.",
                      "no update check yet",
                      "Live updates: {status}", "Live updates: unavailable",
                      "Every server on every node, in full. A row you may operate carries its "
@@ -686,14 +684,14 @@ async def test_the_login_page_renders_in_the_chosen_language(shell_app):
 
 def test_the_shell_renders_in_the_chosen_language(shell_app):
     app, registrar = shell_app
-    nav = [{"label": "Operations",
+    nav = [{"label": "Data",
             "links": [{"label": "Dashboard", "url": "/", "active": True},
                       {"label": "Logs", "url": "/logs", "active": False}]}]
     german = i18n.render(_request(app, language="de"), "base.html", nav_groups=nav)
     english = i18n.render(_request(app, language="en"), "base.html", nav_groups=nav)
-    assert "Übersicht" in german and "Betrieb" in german and "Protokolle" in german
-    assert "Dashboard" not in german and "Operations" not in german
-    assert "Dashboard" in english and "Operations" in english
+    assert "Übersicht" in german and "Daten" in german and "Protokolle" in german
+    assert "Dashboard" not in german and "Data" not in german
+    assert "Dashboard" in english and "Data" in english
  # both documents carry the control, offering exactly the real languages
     assert 'class="mi on"' in german and "Deutsch" in german
 

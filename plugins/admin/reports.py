@@ -1,38 +1,59 @@
-import pandas as pd
-
 from core import report
 
 from ..monitoring import stats_read
 
 
-class NodeStats(report.MultiGraphElement):
+class NodeStats(report.PaintedPanels):
+    """One panel per measured series of a node, each in its own colour on the report's theme.
+
+    The read is reindexed onto the grid the ``nodestats`` table is written on, so a minute the node
+    did not write is a NaN: the line breaks there and the run is banded behind the break.
+    """
+
+    #: The grid the ``nodestats`` table is written on: one row per minute.
+    SAMPLE_FREQUENCY = '1min'
+
+    #: ``(read column, panel title)`` per panel, in the order the report declares its rows.
+    PANELS: tuple[tuple[str, str], ...] = (
+        ('pool_available', 'Pool: available connections'),
+        ('requests_queued', 'Queued requests'),
+        ('requests_wait_ms', 'Wait for a connection (ms)'),
+        ('dcs_queue', 'DCS queue'),
+        ('asyncio_queue', 'Live asyncio tasks'),
+    )
+
+    #: The column names of the read, in the frame's own vocabulary.
+    COLUMNS: dict[str, str] = {
+        'pool_available': 'Available',
+        'requests_queued': 'Queued Requests',
+        'requests_wait_ms': 'Wait-time (ms)',
+        'dcs_queue': 'DCS-Queue',
+        'asyncio_queue': 'asyncio-Queue',
+    }
+
+    #: One line colour per panel, read column by read column. Same in both themes.
+    COLOURS: dict[str, str] = {
+        'pool_available': '#4cc38a',
+        'requests_queued': '#e5b567',
+        'requests_wait_ms': '#e08a5b',
+        'dcs_queue': '#5aa2e0',
+        'asyncio_queue': '#b07be0',
+    }
+
+    #: Panels whose values are whole counts: their y axis ticks are integers, never fractions.
+    COUNT_PANELS: frozenset[str] = frozenset({'requests_queued', 'dcs_queue', 'asyncio_queue'})
+
+    #: The queue length is a thread count, so that panel names its unit.
+    YLABELS: dict[str, str] = {'dcs_queue': 'threads'}
 
     async def render(self, node: str, period: str):
         rows = await stats_read.node_stats(self.apool, node=node, period=period)
-        if rows:
-            series = pd.DataFrame(rows)
-            series.columns = [
-                'time', 'Available', 'Queued Requests', 'Wait-time (ms)', 'DCS-Queue', 'asyncio-Queue'
-            ]
-            series.plot(ax=self.axes[0], x='time', y=['Available'], title='Pool Size', xticks=[],
-                        xlabel='')
-            self.axes[0].legend(loc='upper left')
-            self.axes[0].set_ylim(0, self.apool.max_size)
-            series.plot(ax=self.axes[1], x='time', y=['Queued Requests'], title='Pool Performance', xticks=[],
-                        xlabel='')
-            self.axes[1].legend(loc='upper left')
-            ax3 = self.axes[1].twinx()
-            series.plot(ax=ax3, x='time', y=['Wait-time (ms)'], xticks=[], xlabel='', color='red')
-            ax3.legend(['Wait-time (ms)'], loc='upper right')
-            series.plot(ax=self.axes[2], x='time', y=['DCS-Queue'], title='Queues', xlabel='',
-                        ylabel='Threads')
-            self.axes[2].legend(loc='upper left')
-            ax4 = self.axes[2].twinx()
-            series.plot(ax=ax4, x='time', y=['asyncio-Queue'], xlabel='', color='red')
-            ax4.legend(['asyncio-Queue'], loc='upper right')
-        else:
-            for i in range(0, 2):
-                self.axes[i].bar([], [])
-                self.axes[i].set_xticks([])
-                self.axes[i].set_yticks([])
-                self.axes[i].text(0, 0, 'No data available.', ha='center', va='center', size=20)
+        self.paint(self.series(rows))
+
+    def threshold(self, column: str) -> tuple[float, str] | None:
+        """The value a panel is read against and its note, or ``None`` where no threshold exists."""
+        if column == 'pool_available':
+            return self.apool.max_size, f'max {self.apool.max_size}'
+        if column == 'requests_wait_ms':
+            return 500, '>500 ms hurts'
+        return None

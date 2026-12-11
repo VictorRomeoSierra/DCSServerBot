@@ -1,6 +1,6 @@
-local base 	= _G
+local base 		= _G
 local Terrain   = base.require('terrain')
-local UC   	= base.require("utils_common")
+local UC   		= base.require("utils_common")
 local Weather   = base.require('Weather')
 local magvar    = base.require("magvar")
 local dcsbot	= base.dcsbot
@@ -1294,7 +1294,12 @@ end
 
 function dcsbot.deleteMenu(json)
     log.write('DCSServerBot', log.DEBUG, 'Mission: deleteMenu()')
-	net.dostring_in('mission', 'a_do_script(' .. utils.basicSerialize('dcsbot.deleteMenu(' .. tonumber(json.groupID) .. ')') .. ')')
+    local groupID = tonumber(json.groupID)
+    if not groupID then
+        log.write('DCSServerBot', log.DEBUG, 'Mission: deleteMenu() skipped, no group id')
+        return
+    end
+	net.dostring_in('mission', 'a_do_script(' .. utils.basicSerialize('dcsbot.deleteMenu(' .. groupID .. ')') .. ')')
 end
 
 function dcsbot.endMission(json)

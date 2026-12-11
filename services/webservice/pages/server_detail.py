@@ -50,6 +50,7 @@ from urllib.parse import quote, urlencode
 
 # THE CACHED-RPC decorator the bot itself uses for the same two reads (``status.get_visibility``):
 # an Overview card's optional data is reused for a window instead of asked for on every render.
+from core.http_names import content_disposition
 from core.utils import cache_with_expiration
 
 from fastapi import APIRouter, HTTPException, Request
@@ -506,10 +507,6 @@ MISSIONS_DOWNLOAD_MAX_BYTES = 100 * 1024 * 1024
 
 #: the content type of a served mission — a ``.miz`` is a binary archive.
 MISSIONS_DOWNLOAD_MEDIA_TYPE = "application/octet-stream"
-
-#: anything that is not a safe filename character, for the Content-Disposition header (config data
-#: must not shape a header, even a name the action already validated).
-_UNSAFE_FILENAME = re.compile(r"[^A-Za-z0-9._-]+")
 
 #: the shape of a file-identity token this route could itself have emitted (:func:`identity_token`):
 #: a decimal integer or float, of ANY length — a POSIX inode above 2**53 is accepted and compared as
@@ -1033,9 +1030,10 @@ def add_mission_download_route(router: APIRouter) -> APIRouter:
             return _refuse(413, f"Mission '{filename}' is {len(payload)} bytes, above the "
                                 f"{MISSIONS_DOWNLOAD_MAX_BYTES}-byte limit this console hands over "
                                 f"in one download.")
-        filename = _safe_filename(getattr(result, "filename", "") or "mission.miz")
+        filename = getattr(result, "filename", "") or "mission.miz"
         return Response(content=payload, media_type=MISSIONS_DOWNLOAD_MEDIA_TYPE,
-                        headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+                        headers={"Content-Disposition":
+                                 content_disposition(filename, "mission.miz")})
 
     return router
 
@@ -1051,12 +1049,6 @@ def _refuse(status_code: int, sentence: str) -> PlainTextResponse:
     """
     log.info("Mission download answered %d: %s", status_code, sentence)
     return PlainTextResponse(sentence + "\n", status_code=status_code)
-
-
-def _safe_filename(name: str) -> str:
-    """A logical ``.miz`` name as a SAFE download filename: config data must not shape a header."""
-    cleaned = _UNSAFE_FILENAME.sub("_", readmodels.text(name)).strip("._")
-    return cleaned or "mission.miz"
 
 
 # ---------------------------------------------------------------------------------- the Log tab
@@ -1415,6 +1407,37 @@ def _human_size(size) -> str:
             return f"{value:.0f} {unit}" if unit == "B" else f"{value:.1f} {unit}"
         value /= 1024
     return f"{value:.1f} TiB"  # pragma: no cover - unreachable, the loop returns at TiB
+
+
+#: The figure the Missions tab draws under the upload card's destination sentence.
+MISSIONS_DISK_LINE = i18n._("%(free)s free of %(total)s on node %(node)s")
+
+
+def _missions_disk(request: Request, figure, *, node_name: str = "") -> dict | None:
+    """The upload card's drive line — its own figure, or ``None`` when there is nothing to draw.
+
+    *figure* is the ``{drive, free, total}`` ``list_missions`` measured on the node. ``None`` is
+    answered for an absent or unusable figure (a node that could not measure, a total of zero), so
+    the card draws no line at all instead of an invented one. ``warn`` marks a drive that cannot
+    hold the largest upload the console accepts.
+    """
+    if not isinstance(figure, dict):
+        return None
+    try:
+        free = int(figure.get("free") or 0)
+        total = int(figure.get("total") or 0)
+    except (TypeError, ValueError):
+        return None
+    if total <= 0:
+        return None
+    return {
+        "drive": readmodels.text(figure.get("drive")),
+        "free": free,
+        "total": total,
+        "text": i18n.translate(request, MISSIONS_DISK_LINE, free=_human_size(free),
+                              total=_human_size(total), node=node_name),
+        "warn": free < actions_page.MISSIONS_UPLOAD_MAX_BYTES,
+    }
 
 
 def _human_time(mtime) -> str:
@@ -1956,7 +1979,7 @@ def add_log_download_route(router: APIRouter) -> APIRouter:
                                     f"one download. Fetch it from the host: {path}")
         return Response(content=payload, media_type=dcs_log.artifact_media_type(wanted),
                         headers={"Content-Disposition":
-                                 f'attachment; filename="{_safe_filename(wanted)}"'})
+                                 content_disposition(wanted, "log.txt")})
 
     return router
 
@@ -2250,16 +2273,15 @@ async def launched_preset_record(server) -> tuple[str, bool]:
     carries nothing about it. The database is the ONE home, so this is a query, never a read off
     ``server``. The fact is keyed by the NAMED server (``servers.server_name``), never by the instance
     slot, so a slot rebound to another server cannot hand this one the previous server's record. The
-    pool is the in-process service bus's own (the console runs inside the bot), so no second connection
-    is opened. Any failure — no bus yet, an early boot, an unreachable database, no row for this
-    server — yields ``("", False)``: the page renders NO label rather than a guess, the same outcome as
-    a load that applied no preset.
+    pool is the WEBSERVICE's own (:mod:`services.webservice.db_pool`), never the node's, so this read
+    cannot take a connection the bot's own work needs. Any failure — no webservice pool yet, an early
+    boot, an unreachable database, no row for this server — yields ``("", False)``: the page renders
+    NO label rather than a guess, the same outcome as a load that applied no preset.
     """
     try:
-        from core import ServiceRegistry
-        from services.servicebus import ServiceBus
-        bus = ServiceRegistry.get(ServiceBus)
-        pool = getattr(bus, "apool", None)
+        from services.webservice import db_pool
+
+        pool = db_pool.pool()
         server_name = readmodels.text(attr(server, "name", None))
         if pool is None or not server_name:
             return "", False
@@ -2863,20 +2885,20 @@ async def _tab_context(request: Request, server, server_name: str, tab: str) -> 
             "group_labels": server_config.GROUP_LABELS,
             # THE WRITE: one action, declared once, posted directly — the tab renders a form bound to
             # it. NO other path exists: no state-changing GET, no second implementation.
-            "config_action_path": action.path,
+            "config_action_path": mount.url(action.path),
             "config_action_key": action.key,
             "config_pulse": actions_page.config_pulse(server, server_name, action.key),
             "config_available": actions_page.config_write_available(),
             "config_revision": view.revision,
             # THE CHANNELS WRITE: the bot face's OWN action, declared once, posted by its own form,
             # with its own capability; applied immediately (no state gate).
-            "channels_action_path": channels_action.path,
+            "channels_action_path": mount.url(channels_action.path),
             "channels_action_key": channels_action.key,
             "channels_pulse": actions_page.channels_pulse(server, server_name, channels_action.key),
             "channels_available": actions_page.channels_write_available(),
             "channel_unset_value": server_config.CHANNEL_UNSET_VALUE,
             # THE COALITION WRITE: its own action, form and capability; NO pulse (no observable moves).
-            "coalitions_action_path": coalition_action.path,
+            "coalitions_action_path": mount.url(coalition_action.path),
             "coalitions_action_key": coalition_action.key,
             "coalitions_available": actions_page.coalitions_write_available(),
             "config_revert_field": actions_page.SERVER_CONFIG_REVERT_FIELD,
@@ -2950,6 +2972,12 @@ async def _tab_context(request: Request, server, server_name: str, tab: str) -> 
         context.update({
             "missions_available": True,
             "missions": shown,
+            # THE DESTINATION DRIVE, measured by `list_missions` on the node that owns it: where an
+            # upload lands is a fact of THIS server. Absent (`None`) when the read could not measure
+            # it, and the card then draws no figure rather than an invented one.
+            "missions_disk": _missions_disk(request, data.get("disk"),
+                                            node_name=readmodels.text(getattr(
+                                                getattr(server, "node", None), "name", ""))),
             # THE SERVER-RENDERED COUNT'S OWN TOTAL: every SHOWN row is selectable (the running row's
             # box included), so this number and the script's ``N of M`` mean the SAME thing with
             # JavaScript off.
@@ -3044,8 +3072,8 @@ async def _music_tab_context(request: Request, server_name: str) -> dict:
             or i18n._("The playlists could not be read.")),
         "music_can_control": may_control,
         "music_server_name": server_name,
-        "music_playlist_path": actions_page.MUSIC_PLAYLIST_PATH,
-        "music_settings_path": actions_page.MUSIC_SETTINGS_PATH,
+        "music_playlist_path": mount.url(actions_page.MUSIC_PLAYLIST_PATH),
+        "music_settings_path": mount.url(actions_page.MUSIC_SETTINGS_PATH),
         "music_server_field": actions_page.SERVER_CONFIG_FIELD,
         "music_radio_field": actions_page.MUSIC_RADIO_FIELD,
         "music_playlist_field": actions_page.MUSIC_PLAYLIST_FIELD,
@@ -3292,6 +3320,9 @@ async def _missions_write_context(request: Request, server, server_name: str) ->
         "missions_offline_reason": actions_page.MISSION_LIST_OFFLINE_ONLY,
         "missions_picker": picker,
         "missions_can_add": bool(picker),
+        #: THE DESTINATION DRIVE'S FIGURE (``{drive, free, total, text, warn}``), filled by the
+        #: tab's read and ``None`` otherwise — the upload card draws the line only when it is there.
+        "missions_disk": None,
         "missions_write_available": actions_page.missions_write_available(),
         "notice": actions_page.pop_notice(request),
         "csrf_field": session.CSRF_FIELD,

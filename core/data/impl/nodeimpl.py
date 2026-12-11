@@ -64,7 +64,7 @@ from core.services.registry import ServiceRegistry
 from core.utils import configwrite
 from core.utils.configwrite import ConfigWriteError
 from core.utils.helper import YAMLError, cache_with_expiration
-from core.utils.os import read_version_marker
+from core.utils.os import disk_root, drive_label, get_drive_space, read_version_marker
 
 from core.utils.yaml_helper import new_yaml
 from ruamel.yaml.error import MarkedYAMLError
@@ -126,6 +126,24 @@ UPDATE = -3
 #: above this is CLAMPED to it. 1 MiB is 16x the console's window — room for a larger viewer — and
 #: still small enough that the read can never pull a multi-megabyte log into one response.
 NODE_READ_WINDOW_MAX_BYTES = 1024 * 1024
+
+#: The mount options that mark a drive as NOT room a node's own files live on: a removable medium
+#: (a USB stick), a CD-ROM and a remote share. ``NodeImpl.disk_usage`` leaves every one of them out.
+UNUSABLE_MOUNT_FLAGS: tuple[str, ...] = ("removable", "cdrom", "remote")
+
+
+def _filesystem_id(mountpoint: str):
+    """An opaque id for the FILESYSTEM behind *mountpoint* — ``st_dev``, or the mount point itself.
+
+    A volume mounted at two paths (a bind mount, WSL's own ``/mnt/wslg/distro``) is ONE drive and
+    must be ONE line, so the id is the device the mount resolves to rather than the path. A mount
+    that cannot be ``stat``-ed is its own id: two unreadable mounts are never merged into one.
+    """
+    try:
+        return os.stat(mountpoint).st_dev
+    except (OSError, ValueError):
+        return mountpoint
+
 
 #: HOW LONG ``NodeImpl.__aexit__`` waits for an in-flight DCS update before the database pools close under it. The
 #: installer runs in a thread and cannot be stopped, so the update task keeps stepping servers down and restoring
@@ -1700,6 +1718,22 @@ class NodeImpl(Node):
                     if not holds_lock:
                         self.log.debug("Heartbeat: master claim present, but lock not held yet (switch-over in progress).")
                         return False
+                # The upgrade flag is set by THIS process before it stops for update.py, so a
+                # heartbeat tick in that window would announce the upgrade while this tree is still
+                # the OLD one: the agents restart onto old code and are restarted a second time by
+                # their own version check once the update has landed. Announce only when the local
+                # tree already IS the new version; the next start of this node announces instead.
+                if self.is_shutdown.is_set():
+                    return True
+                try:
+                    still_old = await self.upgrade_pending()
+                except Exception as ex:
+                    self.log.warning("Upgrade: could not check the local tree, delaying the cluster "
+                                     "announcement: %s", ex)
+                    return True
+                if still_old:
+                    self.log.debug("Upgrade: master tree is not updated yet, announcing from the next start.")
+                    return True
                 self.log.debug("Upgrade: Master => trigger agent upgrades")
                 # let all other nodes upgrade themselve
                 for node in await self.get_active_nodes():
@@ -2278,6 +2312,62 @@ class NodeImpl(Node):
         return sorted(found.values(), key=lambda entry: entry[2], reverse=True)
 
     @override
+    async def disk_space(self, path: str) -> tuple[int, int]:
+        """``(total, free)`` of the filesystem holding *path*, measured on this node's disk.
+
+        The measurement runs on the nearest EXISTING ancestor of *path* (a directory the first write
+        creates does not exist yet), so the answer is the drive the write would land on. ``(0, 0)``
+        — never an exception — is the answer when nothing measurable is found.
+        """
+        root = disk_root(path)
+        if not root:
+            return 0, 0
+        try:
+            total, free = get_drive_space(root)
+        except (OSError, ValueError):
+            return 0, 0
+        return int(total), int(free)
+
+    @override
+    async def disk_usage(self) -> list[dict]:
+        """Every FIXED drive of this node, each as ``{"drive", "total", "free"}``, TIGHTEST FIRST.
+
+        The local half of :meth:`Node.disk_usage`: ``psutil.disk_partitions(all=False)`` names the
+        mounts that are PHYSICAL devices, and each one is measured by ``get_drive_space`` — the same
+        platform-correct call :meth:`disk_space` uses, so a console, an upload check and this list
+        can never disagree about a drive's room.
+
+        SKIPPED, each for its own reason: a mount whose options say it is REMOVABLE, a CD-ROM or a
+        REMOTE share (a stick, a disc and a network folder are not room this node's files live on);
+        a device spelled as a UNC share; a mount that cannot be measured; and a zero-size mount. A
+        skipped drive is absent from the list — never a zero-total entry that would read as full. A
+        volume mounted at two paths is listed ONCE (see ``_filesystem_id``): the same room twice is
+        not two drives.
+        """
+        drives: list[dict] = []
+        seen: set = set()
+        for part in psutil.disk_partitions(all=False):
+            opts = (part.opts or "").lower()
+            if any(flag in opts for flag in UNUSABLE_MOUNT_FLAGS) \
+                    or str(part.device).startswith(("\\\\", "//")):
+                continue
+            filesystem = _filesystem_id(part.mountpoint)
+            if filesystem in seen:
+                continue
+            seen.add(filesystem)
+            try:
+                total, free = get_drive_space(part.mountpoint)
+            except (OSError, ValueError):
+                continue
+            total, free = int(total), int(free)
+            if total <= 0:
+                continue
+            drives.append({"drive": drive_label(part.mountpoint), "total": total,
+                           "free": max(0, min(free, total))})
+        drives.sort(key=lambda drive: drive["free"] / drive["total"])
+        return drives
+
+    @override
     async def create_directory(self, path: str):
         os.makedirs(path, exist_ok=True)
 
@@ -2352,6 +2442,13 @@ class NodeImpl(Node):
         if not await protocol.windows.take(resource_id, 'update', scope):
             self.log.info(f"- Another cluster is updating {resource_id} right now, standing by.")
             return UPDATE_STOOD_BY
+        # From here to the end, this process owns the resource's transition. Its own follower cycle must stay out of
+        # it: the window is live and unacknowledged while this node steps down, and its ack is still in place while it
+        # restores, so a poll running beside this method would step down and restore a second time — and audit it.
+        owned = getattr(self, '_window_owned', None)
+        if owned is None:
+            owned = self._window_owned = set()
+        owned.add(resource_id)
         try:
             await protocol.step_down(resource_id, scope, warn_times or [300, 120, 60])
             residue = await protocol.wait_for_clear(resource_id, WINDOW_WAIT)
@@ -2379,6 +2476,7 @@ class NodeImpl(Node):
                 await protocol.restore(resource_id)
             except Exception as ex:
                 self.log.warning(f"- Could not restore the servers on {resource_id} after the window: {ex}")
+            owned.discard(resource_id)
 
     @override
     async def dcs_update(self, *, branch: str | None = None, version: str | None = None,
@@ -2423,7 +2521,8 @@ class NodeImpl(Node):
                                             "icons_4.png.f3290f2c17710d5ab3d0ec5f1bf99064.png")
                     embed.add_field(name=_('Server'),
                                     value='\n'.join([
-                                        f'- {x.display_name}' for x in bus.servers.values() if not x.is_remote
+                                        f'- {x.display_name}' for x in bus.servers.values()
+                                        if not x.is_remote and not x.hidden
                                     ]), inline=False)
                     embed.set_footer(
                         text=config.get('footer', 'Please make sure you update your DCS client to join!'))
@@ -2482,7 +2581,13 @@ class NodeImpl(Node):
         the others, and a node that shares two installations has to keep both straight.
         """
         actions: dict[str, str] = {}
+        # A resource this process is itself taking through a window is skipped: ``federated_update`` drives that
+        # step-down and restore, and a follow cycle running beside it would perform both a second time.
+        owned = getattr(self, '_window_owned', ())
         for resource_id, scope in self.resources.items():
+            if resource_id in owned:
+                actions[resource_id] = 'held'
+                continue
             try:
                 actions[resource_id] = await ResourceWindowProtocol(self).follow(resource_id, scope)
             except Exception as ex:

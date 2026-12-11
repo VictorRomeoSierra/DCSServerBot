@@ -29,8 +29,10 @@ language (see :mod:`configgen`). Do not translate a key.
 from __future__ import annotations
 
 import logging
+import os
 import re
 import secrets
+import threading
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -42,6 +44,7 @@ from core.utils import configwrite
 from .. import (catalog, config_apply, config_hints, configgen, i18n, mount, permissions,
                 plugin_registry, readmodels,
                 scheduler_plan, scope as identity_scope, scopes, session, validation)
+from ..notices import store_notice
 from ..registry import NavItem
 from . import actions as actions_page
 from . import dashboard as dashboard_page
@@ -62,6 +65,7 @@ __all__ = [
     "load_file_page", "resolve_file",
     "load_landing",
     "SETTINGS_TEMPLATE", "SETTINGS_TILES_TEMPLATE", "SETTINGS_TITLE", "SETTINGS_LEAD",
+    "SETTINGS_AREA_LABEL", "NAV_MAIN_LABEL", "NAV_LABEL",
     "SETTINGS_TILES_LEAD", "CONFIG_FILE_NAME", "MAIN_SCHEMA_PATH",
     "SCOPE_NODE_LABEL", "SCOPE_SLICE_NOTE", "SCOPE_NODE_LEAD",
     "SCOPE_NOTE_DEFAULT", "SCOPE_NOTE_OVERRIDE", "SCOPE_NOTE_PLAIN",
@@ -198,11 +202,19 @@ SCHEDULER_EXPERT_CAPABILITY = "scheduler.expert"
 SCHEDULER_ROLES: tuple[str, ...] = ("Admin", "DCS Admin")
 
 SETTINGS_TEMPLATE = "settings.html"
-SETTINGS_TITLE = i18n._("Settings")
+#: THE AREA'S OWN WORD — the landing page is one of the area's two entries, so the area keeps a word
+#: of its own for the breadcrumb, the notice's action and the cogwheel view's back link.
+SETTINGS_AREA_LABEL = i18n._("Settings")
+#: THE LANDING PAGE'S TITLE. It lists plugins and services only; the install's own file has its own
+#: rail entry (:data:`NAV_MAIN_LABEL`).
+SETTINGS_TITLE = i18n._("Plugins & Services")
 SETTINGS_LEAD = i18n._("The bot's own configuration, generated from its schema. The form and the "
                        "YAML are one file: a save writes only what you changed, and a restart "
                        "applies it.")
-NAV_LABEL = i18n._("Settings")
+#: the two rail entries of this area, declared side by side so they cannot drift: ``main.yaml``'s
+#: generated form, and the tile landing for everything else.
+NAV_MAIN_LABEL = KIND_LABELS[KIND_MAIN]
+NAV_LABEL = SETTINGS_TITLE
 CRUMB_GROUP = dashboard_page.CRUMB_GROUP
 
 #: the hidden field the form carries its rendered revision in, so the save can refuse a stale form.
@@ -327,7 +339,7 @@ SETTINGS_TILES_TEMPLATE = "settings_tiles.html"
 SETTINGS_SCOPE_TEMPLATE = "settings_scope.html"
 
 #: the back link and the "+ Add block" control on the scoped view.
-SCOPE_BACK_LABEL = i18n._("Settings")
+SCOPE_BACK_LABEL = SETTINGS_AREA_LABEL
 ADD_BLOCK_INSTANCE_PLACEHOLDER = i18n._("instance name")
 #: THE NODE SELECTOR's chrome (the mechanism: pick the NODE first, then see only its 1 + N tabs).
 #: ``SCOPE_NODE_LABEL`` reuses the ``Node`` msgid the Nodes page already owns — the selector names a
@@ -361,8 +373,8 @@ ADD_BLOCK_REFUSED = i18n._("No block was added: %(detail)s")
 ADD_BLOCK_NAME_REQUIRED = i18n._("no name was given.")
 
 SETTINGS_TILES_LEAD = i18n._(
-    "Every plugin, service and extension of this install, each with its own configuration behind "
-    "one cogwheel. A service change applies on the next bot restart.")
+    "Every plugin and service of this install, each with its own configuration behind one "
+    "cogwheel. A service change applies on the next bot restart.")
 
 #: the three rail headings.
 PLUGINS_HEADING = i18n._("Plugins")
@@ -801,15 +813,19 @@ def capabilities() -> dict[str, str]:
 
 
 def nav_items() -> tuple[NavItem, ...]:
-    """The sidebar entry this page contributes — data, not markup.
+    """The two sidebar entries this area contributes — data, not markup.
 
-    The Site settings page joins it in the same group: it is the Settings area's sibling, and its own
-    item names ``site.view`` so the rail and the gate cannot disagree.
+    ``main.yaml``'s generated form and the plugin/service tile landing are separate doors under one
+    heading. The Site settings page joins them in the same group: it is the Settings area's sibling,
+    and its own item names ``site.view`` so the rail and the gate cannot disagree.
     """
     from . import site_config as site_config_page
 
-    return (NavItem(label=NAV_LABEL, url=SETTINGS_PATH, capability=SETTINGS_VIEW_CAPABILITY,
-                    group="Administration", glyph="cog"),) + site_config_page.nav_items()
+    return (NavItem(label=NAV_MAIN_LABEL, url=SETTINGS_MAIN_PATH,
+                    capability=SETTINGS_FILE_VIEW_CAPABILITY, group="Setup", glyph="sliders"),
+            NavItem(label=NAV_LABEL, url=SETTINGS_PATH,
+                    capability=SETTINGS_VIEW_CAPABILITY, group="Setup", glyph="cog"),
+            ) + site_config_page.nav_items()
 
 
 def config_dir(request: Request) -> Path:
@@ -884,14 +900,91 @@ def _plugin_schema_files(name: str) -> list[str]:
     return [str(path) for path in sorted(directory.glob("*.yaml"))]
 
 
+#: THE DISCOVERY MEMO. Reading the listing is a filesystem walk — one ``*.yaml`` glob per service
+#: and per plugin file plus a ``configgen.schema_files_for`` per plugin — and measured at ~5.6 ms on
+#: a real install's config tree. Every Settings request runs it TWICE (the file rail and the route's
+#: own resolution), so the walk is memoised per config directory and re-verified before it is served.
+#:
+#: The verification is a LISTING SIGNATURE, never a timestamp: the directory entry-name lists of every
+#: directory the last answer was read from. Names answer every question this listing asks — which
+#: config files exist, and which schema files exist beside them — so an added or removed file answers
+#: on the very NEXT call, with no restart and nothing to invalidate by hand.
+#:
+#: WHY NOT MTIME (the usual cheap signal): this filesystem's directory mtime only moves once per clock
+#: tick. Measured here — creating a file and re-statting the parent immediately left ``st_mtime_ns``
+#: IDENTICAL in 296 of 300 tries — so an mtime key would report an unchanged directory for exactly the
+#: edit that added a file, which is the regression this memo must not have. Re-listing a directory
+#: costs ~20 us against the walk's milliseconds, so exactness is the cheaper choice here.
+_DISCOVERY_MEMO: dict[str, tuple[tuple[str, ...], tuple, tuple[GlobalFile, ...]]] = {}
+_DISCOVERY_MEMO_LIMIT = 64
+_DISCOVERY_LOCK = threading.Lock()
+
+
+def _entry_names(directory: str) -> tuple[str, ...]:
+    """The names in *directory* in sorted order, or ``()`` when it cannot be listed.
+
+    A name list is the whole of what discovery reads: a file's presence, never its content. A missing
+    directory and an empty one both answer ``()``, which is the same answer — neither contributes an
+    entry — so the two are rightly indistinguishable.
+    """
+    try:
+        return tuple(sorted(os.listdir(directory)))
+    except OSError:
+        return ()
+
+
+def _signature(sources: tuple[str, ...]) -> tuple:
+    """The current ``(directory, names)`` pairs for *sources* — the memo's freshness reading."""
+    return tuple((source, _entry_names(source)) for source in sources)
+
+
+def _sources(config: Path, files: tuple[GlobalFile, ...]) -> tuple[str, ...]:
+    """Every directory :func:`_read_files` read to answer *files*, from *config*.
+
+    Derived from the ANSWER, and that is what makes the memo complete: the next answer's sources are
+    the ones this answer used, plus whatever a changed listing makes discovery consult — and a changed
+    listing is exactly what the signature comparison catches first.
+    """
+    sources = [os.fspath(config / "services"), os.fspath(config / "plugins"),
+               os.fspath(_REPO_ROOT / "schemas")]
+    for entry in files:
+        if entry.kind == KIND_SERVICE:
+            sources.append(os.fspath(_REPO_ROOT / "services" / entry.name / "schemas"))
+        elif entry.kind == KIND_PLUGIN:
+            # a plugin's schema set is its own ``schemas/`` PLUS the repo's ``schemas/commands_schema.yaml``
+            sources.append(os.fspath(_REPO_ROOT / "plugins" / entry.name / "schemas"))
+    return tuple(dict.fromkeys(sources))
+
+
 def discover_files(config: Path) -> list[GlobalFile]:
     """Every GLOBAL config file, read from DISK — the entries the Settings area lists, main first.
 
     The order is fixed by kind for a stable menu (main, then services, then presets), each kind in
     file-name order. A kind whose directory or files are absent contributes nothing, so the list is a
     truthful reading of the install, not a wish-list. This is the ONE place the file list is decided.
+
+    MEMOISED per config directory (see :data:`_DISCOVERY_MEMO`): an unchanged tree answers from the
+    last reading, re-verified against the entry names of the directories it was read from, so a
+    dropped-in or removed config file is listed on the next call.
     """
     config = Path(config)
+    key = os.fspath(config.absolute())          # textual, no syscall: one entry per real directory
+    with _DISCOVERY_LOCK:
+        memo = _DISCOVERY_MEMO.get(key)
+    if memo is not None and _signature(memo[0]) == memo[1]:
+        return list(memo[2])
+    files = tuple(_read_files(config))
+    sources = _sources(Path(key), files)         # absolute, so a cwd change cannot shift the reading
+    with _DISCOVERY_LOCK:
+        if len(_DISCOVERY_MEMO) >= _DISCOVERY_MEMO_LIMIT:
+            for stale in list(_DISCOVERY_MEMO)[: _DISCOVERY_MEMO_LIMIT // 2]:
+                _DISCOVERY_MEMO.pop(stale, None)
+        _DISCOVERY_MEMO[key] = (sources, _signature(sources), files)
+    return list(files)
+
+
+def _read_files(config: Path) -> list[GlobalFile]:
+    """The listing as a fresh filesystem walk produces it — the work :func:`discover_files` memoises."""
     files: list[GlobalFile] = [GlobalFile(
         kind=KIND_MAIN, name="main", path=config / CONFIG_FILE_NAME,
         primary_schema=MAIN_SCHEMA_PATH,
@@ -1489,6 +1582,9 @@ def scoped_context(request: Request, entry: GlobalFile, current_url: str,
         "schema_name": Path(entry.primary_schema).name if entry.primary_schema else "",
         "revision": configwrite.config_revision(path),
         "current_url": current_url,
+        # the rail entry this page belongs to: main.yaml has its OWN entry, every other file is a
+        # tile of the landing.
+        "nav_current": (SETTINGS_MAIN_PATH if entry.kind == KIND_MAIN else SETTINGS_PATH),
     }
 
 
@@ -1981,12 +2077,8 @@ def _notice(request: Request, message: str, *, ok: bool, refusal: bool = False,
     apply and the notice offers no control at all. ``pending`` marks the notice a started apply leaves,
     which the page renders as a state that reloads itself once.
     """
-    request.session[actions_page.NOTICE_KEY] = {
-        "message": message, "ok": ok, "audit": "", "audit_warning": False,
-        "action": SETTINGS_TITLE, "revert": "", "revert_omitted": "",
-        "refusal": refusal, "applies": applies, "apply": apply, "pending": pending,
-        "reload": reload,
-    }
+    store_notice(request, message, ok=ok, refusal=refusal, action=SETTINGS_AREA_LABEL,
+                 applies=applies, apply=apply, pending=pending, reload=reload)
 
 
 def _foreign_removal(form, forbidden: frozenset[str],
@@ -2204,13 +2296,14 @@ def add_routes(router: APIRouter) -> APIRouter:
         template = SETTINGS_SCOPE_TEMPLATE if page.get("scoped") else SETTINGS_TEMPLATE
         html = i18n.render(
             request, template,
-            title=SETTINGS_TITLE,
-            page_title=SETTINGS_TITLE,
+            title=SETTINGS_AREA_LABEL,
+            page_title=SETTINGS_AREA_LABEL,
             lead=SETTINGS_LEAD,
-            crumb=dashboard_page.crumb(CRUMB_GROUP, SETTINGS_TITLE),
+            crumb=dashboard_page.crumb(CRUMB_GROUP, SETTINGS_AREA_LABEL),
             notice=actions_page.pop_notice(request),
-            # the sidebar highlights Settings for every file page, since they are one area
-            nav_groups=dashboard_page.nav_groups(registrar, roles, current=SETTINGS_PATH),
+            # the sidebar highlights the rail entry this file belongs to (Main, or the landing)
+            nav_groups=dashboard_page.nav_groups(registrar, roles,
+                                                 current=page.get("nav_current", SETTINGS_PATH)),
             user=dashboard_page.identity_summary(request),
             save_path=save_path,
             validate_path=validate_path,

@@ -29,31 +29,31 @@ msgstr ""
 
 #: services/webservice/catalog.py:77
 msgid "per node"
-msgstr ""
+msgstr "每个节点"
 
 #: services/webservice/catalog.py:78
 msgid "per instance"
-msgstr ""
+msgstr "每个实例"
 
 #: services/webservice/catalog.py:79
 msgid "node + instance"
-msgstr ""
+msgstr "节点 + 实例"
 
 #: services/webservice/catalog.py:80
 msgid "always on"
-msgstr ""
+msgstr "始终开启"
 
 #: services/webservice/catalog.py:88
 msgid "master node"
-msgstr ""
+msgstr "主节点"
 
 #: services/webservice/catalog.py:89
 msgid "agent node"
-msgstr ""
+msgstr "代理节点"
 
 #: services/webservice/catalog.py:90
 msgid "both nodes"
-msgstr ""
+msgstr "两个节点"
 
 #: services/webservice/catalog.py:98 services/webservice/pages/settings.py:140
 msgid "Plugin"
@@ -61,7 +61,7 @@ msgstr "插件"
 
 #: services/webservice/catalog.py:99 services/webservice/pages/settings.py:139
 msgid "Service"
-msgstr ""
+msgstr "服务"
 
 #: services/webservice/catalog.py:100
 msgid "Extension"
@@ -69,7 +69,7 @@ msgstr "扩展"
 
 #, python-format
 msgid "held off by the %(plugin)s plugin: add it to opt_plugins"
-msgstr ""
+msgstr "被 %(plugin)s 插件搁置：将其加入 opt_plugins"
 
 #: services/webservice/configgen.py:148
 msgid "Switch"
@@ -245,15 +245,15 @@ msgstr "没有可显示的内容 — 请先输入密码，此处会显示你输�
 
 #: services/webservice/i18n.py:594
 msgid "Checking…"
-msgstr ""
+msgstr "检查中…"
 
 #: services/webservice/i18n.py:595
 msgid "Valid."
-msgstr ""
+msgstr "有效。"
 
 #: services/webservice/i18n.py:596
 msgid "editing"
-msgstr ""
+msgstr "编辑中"
 
 #: services/webservice/templates/server_detail.html:322
 msgid "optional"
@@ -599,12 +599,6 @@ msgid ""
 " the page to edit them back by hand."
 msgstr "之前的值太长，无法在这里提供一次性还原。请重新打开页面，手动改回它们。"
 
-#: services/webservice/pages/actions.py:457
-msgid ""
-"Start and Stop live only here: they act on fewer states than Startup and "
-"Shutdown, so they do not earn a place in the strip."
-msgstr "“开始”和“停止”仅在此处提供：它们作用的状态比“启动”和“关机”更少，因此不值得在工具栏中占一席之地。"
-
 #, python-brace-format
 msgid "{label} — an action on {name} is running; this can take a moment"
 msgstr "{label} — 正在对 {name} 执行操作；可能需要一点时间"
@@ -615,21 +609,21 @@ msgstr "{label} — 正在对 {name} 执行操作"
 
 #: services/webservice/pages/actions.py:701
 msgid "Everyone"
-msgstr ""
+msgstr "所有人"
 
 #: services/webservice/pages/actions.py:702
 msgid "Red coalition"
-msgstr ""
+msgstr "红方"
 
 #: services/webservice/pages/actions.py:703
 msgid "Blue coalition"
-msgstr ""
+msgstr "蓝方"
 
 #: services/webservice/pages/actions.py:708
 msgid ""
 "The choice is the audience: everyone on the server, or one side of the "
 "mission."
-msgstr ""
+msgstr "选择即受众：服务器上的所有人，或任务中的一方。"
 
 #: services/webservice/pages/presets.py:1155
 msgid "Weather preset"
@@ -801,17 +795,17 @@ msgstr "启动服务器 {server}"
 
 #: services/webservice/pages/actions.py:894
 msgid ""
-"It comes back up and rejoins the rotation: with the first box ticked (the"
-" default) any maintenance is ended, so the scheduler may start it again. "
-"A server that was not in maintenance simply stays that way. The other two"
-" are /server startup's own choices — whether the extensions are applied "
-"to the mission, and whether they are applied to the uploaded file or to "
-"the one the server is on. This is the DCS-level bring-up, not the "
-"process-level Start in the row's menu."
+"It comes back up and rejoins the rotation: with the first box ticked (the "
+"default) any maintenance is ended, so the scheduler may start it again. A "
+"server that was not in maintenance simply stays that way. The other two "
+"are /server startup's own choices — whether the extensions are applied to "
+"the mission, and whether they are applied to the uploaded file or to the "
+"one the server is on. This is the DCS-level bring-up, not the "
+"process-level Start."
 msgstr ""
 "它会重新启动并加入轮换：勾选第一个复选框（默认）会结束任何维护，从而让调度器可以再次启动它。本来就不在维护中的服务器则保持不变。另外两个是 "
 "/server startup 自己的选项 — 是否把扩展应用到任务上，以及应用到上传的文件还是服务器当前所在的文件。这是 DCS "
-"层面的启动，而不是该行菜单里进程层面的“开始”。"
+"层面的启动，而不是进程层面的“开始”。"
 
 #: services/webservice/pages/actions.py:901
 msgid "Start up server"
@@ -939,8 +933,9 @@ msgstr ""
 #: services/webservice/pages/actions.py:955
 msgid ""
 "It stays SHUTDOWN on every page until a Startup brings it back — this is "
-"the graceful stop, not the process-level Stop in the row's menu."
-msgstr "它会在所有页面上保持“已关闭”，直到有一次“启动”把它带回来 — 这是优雅停止，而不是该行菜单里进程层面的“停止”。"
+"the graceful stop, not the process-level Stop."
+msgstr ""
+"它会在所有页面上保持“已关闭”，直到有一次“启动”把它带回来 — 这是优雅停止，而不是进程层面的“停止”。"
 
 #: services/webservice/pages/actions.py:1790
 msgid "Shut down"
@@ -1037,7 +1032,7 @@ msgstr "服务器可以再次启动了 — 此操作不会启动任何东西"
 
 #: services/webservice/pages/actions.py:1451
 msgid "Chat"
-msgstr ""
+msgstr "聊天"
 
 #: services/webservice/pages/actions.py:1467
 msgid "Message"
@@ -1045,7 +1040,7 @@ msgstr "消息"
 
 #: services/webservice/pages/actions.py:1021
 msgid "Written into the game chat of the recipients you choose below."
-msgstr ""
+msgstr "写入下方所选接收者的游戏内聊天。"
 
 #: services/webservice/pages/actions.py:1047
 msgid "Send to"
@@ -1053,52 +1048,52 @@ msgstr "发送至"
 
 #: services/webservice/pages/actions.py:1028
 msgid "Chat — a chat line in game, to the recipients you choose"
-msgstr ""
+msgstr "聊天 — 向所选接收者发送游戏内聊天消息"
 
 #, python-brace-format
 msgid "Send a chat line on {server}"
-msgstr ""
+msgstr "在 {server} 上发送聊天消息"
 
 #: services/webservice/pages/actions.py:1030
 msgid "a chat line in game, addressed to the recipients you choose"
-msgstr ""
+msgstr "游戏内聊天消息，发送给所选接收者"
 
 #, python-brace-format
 msgid ""
 "<b>The recipients you choose below read this line.</b> It appears in "
 "their game chat on {server} under your name, as if you had typed it "
 "there."
-msgstr ""
+msgstr "<b>下方所选的接收者会看到这条消息。</b>它会以你的名义出现在 {server} 上他们的游戏内聊天中，就像你亲手输入的一样。"
 
 #, python-brace-format
 msgid ""
 "The line goes into the game chat of every player on {server}, or of the "
 "one side you choose below."
-msgstr ""
+msgstr "该消息会进入 {server} 上每位玩家的游戏内聊天，或下方所选一方的聊天。"
 
 #: services/webservice/pages/actions.py:1463
 msgid "Send chat line"
-msgstr ""
+msgstr "发送聊天消息"
 
 #: services/webservice/pages/actions.py:1466
 msgid "Popup"
-msgstr ""
+msgstr "弹窗"
 
 #: services/webservice/pages/actions.py:1043
 msgid "Arrives in a box of its own and closes by itself."
-msgstr ""
+msgstr "在独立窗口中弹出并自动关闭。"
 
 #: services/webservice/pages/actions.py:1050
 msgid "Popup — a message box on every screen"
-msgstr ""
+msgstr "弹窗 — 每个屏幕上的消息框"
 
 #, python-brace-format
 msgid "Send a popup to {server}"
-msgstr ""
+msgstr "向 {server} 发送弹窗"
 
 #: services/webservice/pages/actions.py:1052
 msgid "a message box on every screen"
-msgstr ""
+msgstr "每个屏幕上的消息框"
 
 #, python-brace-format
 msgid ""
@@ -1106,16 +1101,18 @@ msgid ""
 "chosen below, every player on that side. It closes by itself after the "
 "server's configured message timeout."
 msgstr ""
+"<b>{server} "
+"上的每位玩家都会看到此窗口</b>——若在下方选择阵营，则该阵营的每位玩家都会看到。它会在服务器配置的消息超时后自动关闭。"
 
 #, python-brace-format
 msgid ""
 "The box is addressed to everyone on {server}, or to the one side you "
 "choose below."
-msgstr ""
+msgstr "该窗口发送给 {server} 上的所有人，或下方所选的一方。"
 
 #: services/webservice/pages/actions.py:1479
 msgid "Send popup"
-msgstr ""
+msgstr "发送弹窗"
 
 #: services/webservice/pages/actions.py:1085
 msgid "Delete"
@@ -1409,11 +1406,11 @@ msgstr "封禁 {player} — 时长留空即为永久"
 
 #: services/webservice/pages/actions.py:1454
 msgid "Sent to this player's game chat — only they read it."
-msgstr ""
+msgstr "发送到此玩家的游戏内聊天——只有其本人可见。"
 
 #: services/webservice/pages/actions.py:1456
 msgid "Chat — a chat line only this player reads"
-msgstr ""
+msgstr "聊天 — 仅此玩家可见的聊天消息"
 
 #, python-brace-format
 msgid "Send a chat line to {player} on {server}"
@@ -1421,23 +1418,23 @@ msgstr "向 {server} 上的 {player} 发送一条聊天消息"
 
 #: services/webservice/pages/actions.py:1458
 msgid "a chat line in game only they read"
-msgstr ""
+msgstr "仅其本人可见的游戏内聊天消息"
 
 #, python-brace-format
 msgid ""
 "<b>Only {player} reads this line.</b> It is written in their own game "
 "chat under your name, as if you had typed it there."
-msgstr ""
+msgstr "<b>只有 {player} 会看到这条消息。</b>它会以你的名义写入其游戏内聊天，就像你亲手输入的一样。"
 
 #, python-brace-format
 msgid ""
 "The line is addressed to {player} alone: it goes into their game chat and"
 " nobody else on {server} sees it."
-msgstr ""
+msgstr "该消息仅发送给 {player}：它会进入其游戏内聊天，{server} 上其他人都看不到。"
 
 #: services/webservice/pages/actions.py:1469
 msgid "A popup — only this player sees it."
-msgstr ""
+msgstr "弹窗 — 仅此玩家可见。"
 
 #: services/webservice/pages/actions.py:1471
 msgid "Popup — a private message in game"
@@ -1449,23 +1446,23 @@ msgstr "向 {server} 上的 {player} 发送一条弹窗"
 
 #: services/webservice/pages/actions.py:1473
 msgid "a private message only they see"
-msgstr ""
+msgstr "仅其本人可见的私密消息"
 
 #, python-brace-format
 msgid ""
 "<b>Only {player} sees this message.</b> It arrives in a box of its own "
 "and closes by itself after the server's configured message timeout."
-msgstr ""
+msgstr "<b>只有 {player} 会看到此消息。</b>它会在独立窗口中弹出，并在服务器配置的消息超时后自动关闭。"
 
 #, python-brace-format
 msgid ""
 "The popup is addressed to {player} alone. It arrives in a box of its own,"
 " not as a line in their chat."
-msgstr ""
+msgstr "该弹窗仅发送给 {player}。它在独立窗口中弹出，而不是作为聊天消息。"
 
 #, python-brace-format
 msgid "Send a popup to {player} on {server} — only they see it"
-msgstr ""
+msgstr "向 {server} 上的 {player} 发送弹窗——仅其本人可见"
 
 #: services/webservice/pages/actions.py:1482
 msgid "Mute"
@@ -1622,29 +1619,8 @@ msgid "Save the ban on {player}"
 msgstr "保存对 {player} 的封禁"
 
 #, python-brace-format
-msgid "Restart node — every server on {node} goes down while the node restarts"
-msgstr "重启节点 — 节点重启期间 {node} 上的每台服务器都会下线"
-
-#, python-brace-format
 msgid "Restart node {node}"
 msgstr "重启节点 {node}"
-
-#: services/webservice/pages/actions.py:1778
-msgid "every server on the node goes down"
-msgstr "节点上的每台服务器都会下线"
-
-#, python-brace-format
-msgid ""
-"<b>Every server on {node} goes down with it</b> — {servers} server(s) and"
-" {players} player(s) are on it right now."
-msgstr "<b>{node} 上的每台服务器都会随之下线</b> — 目前上面有 {servers} 台服务器和 {players} 名玩家。"
-
-#: services/webservice/pages/actions.py:1781
-msgid ""
-"A node restart ends the bot process on that machine; the launcher there "
-"brings the node back, and its servers do not: they stay down until "
-"somebody starts them again."
-msgstr "重启节点会结束该机器上的机器人进程；那里的启动器会把节点带回来，但它的服务器不会：它们保持下线，直到有人重新启动它们。"
 
 #: services/webservice/pages/actions.py:1784
 msgid ""
@@ -1658,35 +1634,8 @@ msgid "Restart node"
 msgstr "重启节点"
 
 #, python-brace-format
-msgid "Restart {node} — every server on it goes down"
-msgstr "重启 {node} — 其上的每台服务器都会下线"
-
-#, python-brace-format
-msgid ""
-"Shut down node — every server on {node} goes down and nothing brings it "
-"back"
-msgstr "关闭节点 — {node} 上的每台服务器都会下线，且没有任何东西能把它带回来"
-
-#, python-brace-format
 msgid "Shut down node {node}"
 msgstr "关闭节点 {node}"
-
-#: services/webservice/pages/actions.py:1793
-msgid "every server on the node goes down, for good"
-msgstr "节点上的每台服务器都会永久下线"
-
-#, python-brace-format
-msgid ""
-"<b>{servers} server(s) on {node} go down and {players} player(s) are "
-"disconnected, and nothing brings the node back.</b>"
-msgstr "<b>{node} 上的 {servers} 台服务器将下线，{players} 名玩家将被断开，且没有任何东西能把节点带回来。</b>"
-
-#: services/webservice/pages/actions.py:1796
-msgid ""
-"A node shutdown ends the bot process on that machine for good: somebody "
-"has to start the node THERE, at the machine. A node that is down cannot "
-"be started from this browser, and its servers stay down with it."
-msgstr "关闭节点会永久结束该机器上的机器人进程：必须有人在那台机器那里启动节点。已下线的节点无法从此浏览器启动，它的服务器也会随之保持下线。"
 
 #: services/webservice/pages/actions.py:1800
 msgid ""
@@ -1699,37 +1648,13 @@ msgstr "<b>此控制台运行在该节点内</b> — 关闭它会结束服务此
 msgid "Shut down node"
 msgstr "关闭节点"
 
-#, python-brace-format
-msgid "Shut down {node} — every server on it goes down"
-msgstr "关闭 {node} — 其上的每台服务器都会下线"
-
 #: services/webservice/pages/actions.py:1806
 msgid "Upgrade"
 msgstr "升级"
 
 #, python-brace-format
-msgid ""
-"Upgrade node — update DCSServerBot on {node} and restart it; every server"
-" on it goes down"
-msgstr "升级节点 — 更新 {node} 上的 DCSServerBot 并重启它；其上的每台服务器都会下线"
-
-#, python-brace-format
 msgid "Upgrade node {node}"
 msgstr "升级节点 {node}"
-
-#: services/webservice/pages/actions.py:1810
-msgid "update and restart, every server goes down"
-msgstr "更新并重启，每台服务器都会下线"
-
-#: services/webservice/pages/actions.py:1813
-msgid ""
-"The node is updated and restarted. The console offers Upgrade ONLY while "
-"the node itself reports an update pending — it asks every node in the "
-"background, never while rendering a page, and this control is gone again "
-"once there is nothing to upgrade."
-msgstr ""
-"节点会被更新并重启。只有当节点自身报告有更新待处理时，控制台才会提供“升级” — "
-"它在后台询问每个节点，从不在渲染页面时询问，一旦没有可升级的内容，此控件又会消失。"
 
 #: services/webservice/pages/actions.py:1817
 msgid ""
@@ -1741,10 +1666,6 @@ msgstr "<b>此控制台运行在该节点内</b> — 升级它会结束服务此
 #: services/webservice/pages/actions.py:1820
 msgid "Upgrade node"
 msgstr "升级节点"
-
-#, python-brace-format
-msgid "Upgrade {node} — every server on it goes down"
-msgstr "升级 {node} — 其上的每台服务器都会下线"
 
 #: services/webservice/pages/actions.py:1860
 msgid "Take servers offline"
@@ -2120,17 +2041,9 @@ msgid ""
 "row you may operate carries its own controls."
 msgstr "集群中每个节点、实例和服务器的实时状态。你可以操作的服务器行会带有自己的控件。"
 
-#: services/webservice/pages/dashboard.py:84
-msgid "Operations"
-msgstr "运维"
-
 #: services/webservice/templates/overview.html:34
 msgid "Cluster"
 msgstr "集群"
-
-#: services/webservice/registry.py:101
-msgid "Media"
-msgstr "媒体"
 
 #: services/webservice/registry.py:103
 msgid "Data"
@@ -2316,7 +2229,7 @@ msgstr "此扩展尚未为此范围配置。表单绝不会创建它——请在
 
 #: services/webservice/pages/settings.py:348
 msgid "Configured"
-msgstr ""
+msgstr "已配置"
 
 #: services/webservice/pages/settings.py:349
 msgid "Not configured"
@@ -2437,13 +2350,6 @@ msgstr "此安装中没有 nodes.yaml，因此此扩展没有可显示的内容�
 #: services/webservice/templates/node_page.html:30
 msgid "Nodes"
 msgstr "节点"
-
-#: services/webservice/pages/nodes.py:124
-msgid ""
-"Every node in the cluster, with the instances and servers it carries. "
-"Acting on a node takes every server on it down with it, so check the "
-"servers before you act."
-msgstr "集群中的每个节点，及其承载的实例和服务器。对节点执行操作会使其上的每台服务器一同下线，因此操作前请先检查服务器。"
 
 #: services/webservice/pages/nodes.py:168
 msgid "View log"
@@ -3255,11 +3161,11 @@ msgstr "每个节点上的每台服务器，完整呈现。你可以操作的行
 
 #: services/webservice/templates/settings_tiles.html:48
 msgid "Main"
-msgstr ""
+msgstr "Main"
 
 #: services/webservice/templates/_settings_files.html:13
 msgid "Configuration files"
-msgstr ""
+msgstr "配置文件"
 
 #: services/webservice/pages/settings.py:156
 msgid ""
@@ -3270,15 +3176,15 @@ msgstr "机器人自身的配置，由它的模式生成。表单和 YAML 是同
 
 #, python-format
 msgid "Not valid YAML on line %(line)s, column %(column)s."
-msgstr ""
+msgstr "第 %(line)s 行第 %(column)s 列的 YAML 无效。"
 
 #, python-format
 msgid "Not valid against the schema — line %(line)s, in %(block)s."
-msgstr ""
+msgstr "不符合架构 — 第 %(line)s 行，位于 %(block)s。"
 
 #, python-format
 msgid "Not valid against the schema — in %(block)s."
-msgstr ""
+msgstr "不符合架构 — 位于 %(block)s。"
 
 #: services/webservice/pages/settings.py:207
 msgid "Saved — this configuration applies on the next bot restart."
@@ -3339,13 +3245,13 @@ msgid ""
 "This file does not validate against its schema. The form is still "
 "generated from the schema, but the file on disk has an error — correct it"
 " before saving."
-msgstr ""
+msgstr "此文件未通过其架构校验。表单仍会依据架构生成，但磁盘上的文件存在错误 — 请在保存前修正。"
 
 #: services/webservice/pages/settings.py:267
 msgid ""
 "No schema ships for this file, so its form cannot be generated — it is "
 "shown read-only."
-msgstr ""
+msgstr "此文件没有随附架构，因此无法生成表单 — 以只读方式显示。"
 
 #: services/webservice/pages/settings.py:285
 msgid "instance name"
@@ -3401,32 +3307,38 @@ msgstr "未添加区块：%(detail)s"
 msgid "no name was given."
 msgstr "未提供名称。"
 
-#: services/webservice/pages/settings.py:318
+#: services/webservice/pages/settings.py:373
 msgid ""
-"Every plugin, service and extension of this install, each with its own "
-"configuration behind one cogwheel. A service change applies on the next "
-"bot restart."
-msgstr ""
+"Every plugin and service of this install, each with its own "
+"configuration behind one cogwheel. A service change applies on the "
+"next bot restart."
+msgstr "本安装中的每个插件和服务，各自在各自的齿轮图标后面拥有自己的配置。服务的更改会在下次机器人重启时生效。"
+
+#: services/webservice/pages/settings.py:208
+msgid "Plugins & Services"
+msgstr "插件与服务"
 
 #: services/webservice/pages/settings.py:322
 msgid "Plugins"
-msgstr ""
+msgstr "插件"
 
 #: services/webservice/pages/settings.py:323
 msgid "Services"
-msgstr ""
+msgstr "服务"
 
 #, python-format
 msgid ""
 "Load on the bot master node · the lists live in main.yaml › plugins and "
 "opt_plugins · %(on)s of %(total)s load today"
 msgstr ""
+"在机器人主节点上加载 · 列表位于 main.yaml › plugins 与 opt_plugins · 今日加载 "
+"%(on)s/%(total)s"
 
 #: services/webservice/pages/settings.py:332
 msgid ""
 "Node-wide background workers · one file each in config/services/ · "
 "changes apply on the next bot restart"
-msgstr ""
+msgstr "节点范围的背景工作进程 · 每个在 config/services/ 中各有一个文件 · 更改在下次机器人重启时生效"
 
 #: services/webservice/pages/settings.py:339
 msgid "Every optional plugin is enabled already — there is nothing left to add."
@@ -3434,35 +3346,35 @@ msgstr "所有可选插件都已启用——没有可添加的内容了。"
 
 #: services/webservice/pages/settings.py:342
 msgid "runs on"
-msgstr ""
+msgstr "运行于"
 
 #: services/webservice/pages/settings.py:346
 msgid "Load on"
-msgstr ""
+msgstr "加载开启"
 
 #: services/webservice/pages/settings.py:347
 msgid "Load off"
-msgstr ""
+msgstr "加载关闭"
 
 #: services/webservice/pages/settings.py:350
 msgid "Config"
-msgstr ""
+msgstr "配置"
 
 #, python-format
 msgid ""
 "Held off by the %(plugin)s plugin — it is not in opt_plugins. Add it "
 "there to enable this service; nothing is moved."
-msgstr ""
+msgstr "被 %(plugin)s 插件搁置 — 它不在 opt_plugins 中。将其加入即可启用此服务；不会移动任何内容。"
 
 #, python-format
 msgid ""
 "No config/services/%(name)s.yaml — the service has nothing to read and "
 "does not run."
-msgstr ""
+msgstr "没有 config/services/%(name)s.yaml — 该服务无内容可读，不会运行。"
 
 #: services/webservice/pages/settings.py:360
 msgid "Saved — the service change applies on the next bot restart."
-msgstr ""
+msgstr "已保存 — 服务更改将在下次机器人重启时生效。"
 
 #: services/webservice/pages/settings.py:371
 msgid ""
@@ -3482,27 +3394,27 @@ msgstr "保持开启"
 msgid ""
 "Service turned off — its config was moved to %(path)s. It applies on the "
 "next bot restart."
-msgstr ""
+msgstr "服务已关闭 — 其配置已移至 %(path)s。将在下次机器人重启时生效。"
 
 #, python-format
 msgid ""
 "Service turned on — its config was moved back to %(path)s. It applies on "
 "the next bot restart."
-msgstr ""
+msgstr "服务已开启 — 其配置已移回 %(path)s。将在下次机器人重启时生效。"
 
 #: services/webservice/pages/settings.py:380
 msgid "No change was made: this service has no config file to move."
-msgstr ""
+msgstr "未做任何更改：该服务没有可移动的配置文件。"
 
 #: services/webservice/pages/settings.py:382
 msgid ""
 "Nothing was moved: this service is held off by its plugin dependency, not"
 " by a missing file. Add the plugin to opt_plugins instead."
-msgstr ""
+msgstr "未移动任何内容：该服务因其插件依赖而被搁置，并非缺少文件。请改为将插件加入 opt_plugins。"
 
 #: services/webservice/pages/settings.py:384
 msgid "No such service."
-msgstr ""
+msgstr "无此服务。"
 
 #: services/webservice/pages/settings.py:796
 msgid "defaults"
@@ -3517,7 +3429,7 @@ msgid ""
 "Nothing was removed: this removal did not carry the acknowledgement the "
 "page produces, so the setting was left exactly as it was. Reload the page"
 " and remove it again from there."
-msgstr ""
+msgstr "未移除任何内容：此次移除未携带页面生成的确认信息，因此该设置保持原样。请重新加载页面，并从那里再次移除。"
 
 #: services/webservice/readmodels/bans.py:55
 msgid "No bans are in place on the servers you manage."
@@ -4117,7 +4029,7 @@ msgstr "尚未写入任何内容——最后一个界面会写入你的配置。
 
 #: services/webservice/setup/tour.py:543
 msgid "Setup"
-msgstr "设置"
+msgstr "配置"
 
 #: services/webservice/setup/tour.py:545
 msgid "tap to see the steps"
@@ -5323,19 +5235,19 @@ msgstr "将此值转换为值列表"
 
 #: services/webservice/templates/_scope_fields.html:49
 msgid "Remove this setting from the file"
-msgstr ""
+msgstr "从文件中移除此设置"
 
 #: services/webservice/templates/_scope_fields.html:51
 msgid "This removes the setting and its value from the file."
-msgstr ""
+msgstr "这会从文件中移除该设置及其值。"
 
 #: services/webservice/templates/_scope_fields.html:74
 msgid "Fields"
-msgstr ""
+msgstr "字段"
 
 #: services/webservice/templates/_scope_fields.html:74
 msgid "Blocks"
-msgstr ""
+msgstr "块"
 
 #, python-format
 msgid "included: %(file)s"
@@ -5704,7 +5616,7 @@ msgstr "以 YAML 表示的文件"
 msgid ""
 "Edit the file directly. Every change is checked against the bot's own "
 "schema, and a document that does not pass cannot be saved."
-msgstr ""
+msgstr "直接编辑文件。每项更改都会按机器人自身的架构进行校验，未通过校验的文档无法保存。"
 
 #: services/webservice/templates/settings_scope.html:115
 msgid ""
@@ -6103,7 +6015,7 @@ msgstr "红方"
 
 #: services/webservice/templates/server_detail.html:767
 msgid "QNH (QFF)"
-msgstr ""
+msgstr "QNH (QFF)"
 
 #: services/webservice/templates/server_detail.html:769
 msgid "Cloudbase"
@@ -6140,18 +6052,6 @@ msgstr "✅ 运行中 · ❌ 未运行 · ☑️ 无玩家时关闭"
 #: services/webservice/templates/settings_scope.html:56
 msgid "+ Add block"
 msgstr "+ 添加区块"
-
-#: services/webservice/templates/settings_tiles.html:44
-msgid "This install"
-msgstr ""
-
-#: services/webservice/templates/settings_tiles.html:45
-msgid "admin only"
-msgstr ""
-
-#: services/webservice/templates/settings_tiles.html:49
-msgid "The bot's own configuration: guild, database, logging, the plugin list."
-msgstr ""
 
 #, python-format
 msgid ""
@@ -7644,10 +7544,6 @@ msgstr "重新加载插件 %(plugin)s"
 msgid "Restart the bot on node %(node)s now?"
 msgstr "现在在节点 %(node)s 上重启机器人？"
 
-#: services/webservice/config_apply.py:119
-msgid "Every DCS server on %(node)s goes down with it. Nothing starts them again by itself: the launcher on that machine brings the bot back, and the servers with it."
-msgstr "%(node)s 上的每个 DCS 服务器都会随之下线。它们不会自己重新启动：那台机器上的启动器会把机器人带回来，服务器也随之回来。"
-
 #: services/webservice/config_apply.py:122
 msgid "The bot process ends and the launcher starts it again, so this change is read at boot."
 msgstr "机器人进程结束，启动器会重新启动它，因此这项更改在启动时读取。"
@@ -7675,10 +7571,6 @@ msgstr "更改已写入文件，在准备下一个任务时生效——为此不
 #: services/webservice/config_apply.py:134
 msgid "Reloading the %(plugin)s plugin — this page reloads once now."
 msgstr "正在重新加载插件 %(plugin)s——此页现在会刷新一次。"
-
-#: services/webservice/config_apply.py:136
-msgid "Restarting the bot on %(node)s — its DCS servers go down with it. This page reloads once now; if the console does not answer yet, reload it again in a moment."
-msgstr "正在重启 %(node)s 上的机器人——它的 DCS 服务器会随之下线。此页现在会刷新一次；如果控制台还没有响应，请稍后再刷新一次。"
 
 #: services/webservice/config_apply.py:140
 msgid "Nothing was applied: this confirmation is no longer valid. Save the change again and apply the fresh one."
@@ -7723,14 +7615,6 @@ msgstr "命令执行前的延迟（秒）"
 #: services/webservice/scheduler_plan.py
 msgid "The missions directory could not be read, so the mission files are not offered here. Type the path instead."
 msgstr "无法读取任务目录，因此此处不提供任务文件。请改为手动输入路径。"
-
-#: services/webservice/scheduler_plan.py
-msgid "Server password"
-msgstr "服务器密码"
-
-#: services/webservice/scheduler_plan.py
-msgid "The server password is set when the mission starts."
-msgstr "服务器密码会在任务开始时设置。"
 
 #: services/webservice/templates/scheduler_body.html
 msgid "Apply these changes now?"
@@ -7861,6 +7745,17 @@ msgstr "此安装尚不认识任何玩家。"
 #: services/webservice/pages/players.py
 msgid "No player matches this search."
 msgstr "没有玩家符合此搜索。"
+
+#: services/webservice/pages/players.py
+msgid "No player was first seen inside this window."
+msgstr "没有玩家是在此时间窗口内首次出现的。"
+
+#: services/webservice/pages/players.py
+msgid ""
+"The players this installation first saw inside the configured window, newest "
+"player first."
+msgstr ""
+"本安装在此配置的时间窗口内首次见到的玩家，最新的排在前面。"
 
 #: services/webservice/pages/players.py
 msgid "No player on this page matches this view."
@@ -7998,35 +7893,35 @@ msgstr "封禁 {player}"
 
 #, python-brace-format
 msgid "%(ai)s AI · %(players)s players"
-msgstr ""
+msgstr "%(ai)s AI · %(players)s 名玩家"
 
 #, python-brace-format
 msgid "%(ai)s AI · %(players)s players · %(own)s self"
-msgstr ""
+msgstr "%(ai)s AI · %(players)s 名玩家 · %(own)s 自己"
 
 #: services/webservice/pages/player_detail.py
 msgid "1 active ban"
-msgstr ""
+msgstr "1 个生效封禁"
 
 #: services/webservice/pages/player_detail.py
 msgid "1 watch entry"
-msgstr ""
+msgstr "1 条监视记录"
 
 #: services/webservice/pages/player_detail.py
 msgid "Active"
-msgstr ""
+msgstr "生效中"
 
 #, python-brace-format
 msgid "Added %(at)s · no expiry"
-msgstr ""
+msgstr "添加于 %(at)s · 永不过期"
 
 #: services/webservice/pages/player_detail.py
 msgid "Added by"
-msgstr ""
+msgstr "添加者"
 
 #: services/webservice/pages/player_detail.py
 msgid "Aircraft"
-msgstr ""
+msgstr "机型"
 
 #: services/webservice/pages/player_detail.py
 msgid "All time"
@@ -8034,59 +7929,59 @@ msgstr "全部时间"
 
 #: services/webservice/pages/player_detail.py
 msgid "Approved"
-msgstr ""
+msgstr "已批准"
 
 #: services/webservice/pages/player_detail.py
 msgid "Auto-Unbanned"
-msgstr ""
+msgstr "自动解封"
 
 #: services/webservice/pages/player_detail.py
 msgid "Back to the players directory"
-msgstr ""
+msgstr "返回玩家目录"
 
 #: services/webservice/pages/player_detail.py
 msgid "Ban history"
-msgstr ""
+msgstr "封禁历史"
 
 #: services/webservice/pages/player_detail.py
 msgid "Banned by"
-msgstr ""
+msgstr "封禁者"
 
 #: services/webservice/pages/player_detail.py
 msgid "Bans, all time"
-msgstr ""
+msgstr "封禁（全部时间）"
 
 #: services/webservice/pages/player_detail.py
 msgid "Count"
-msgstr ""
+msgstr "次数"
 
 #: services/webservice/pages/player_detail.py
 msgid "Crash / own fault"
-msgstr ""
+msgstr "坠机 / 自身原因"
 
 #: services/webservice/pages/player_detail.py
 msgid "Crashes (pilot dead)"
-msgstr ""
+msgstr "坠机（飞行员死亡）"
 
 #: services/webservice/pages/player_detail.py
 msgid "Current activity"
-msgstr ""
+msgstr "当前活动"
 
 #: services/webservice/pages/player_detail.py
 msgid "DCS name"
-msgstr ""
+msgstr "DCS 名称"
 
 #: services/webservice/pages/player_detail.py
 msgid "Deaths"
-msgstr ""
+msgstr "死亡"
 
 #: services/webservice/pages/player_detail.py
 msgid "Deaths by cause"
-msgstr ""
+msgstr "死亡原因"
 
 #: services/webservice/pages/player_detail.py
 msgid "Discord ID"
-msgstr ""
+msgstr "Discord ID"
 
 #: services/webservice/pages/player_detail.py
 msgid "Ejections"
@@ -8094,51 +7989,51 @@ msgstr "弹射"
 
 #: services/webservice/pages/player_detail.py
 msgid "Event"
-msgstr ""
+msgstr "事件"
 
 #: services/webservice/pages/player_detail.py
 msgid "Every event where this player hit or killed someone on their OWN side (shot, hit, kill — grouped per event and minute)."
-msgstr ""
+msgstr "该玩家击中或击杀己方人员的所有事件（射击、命中、击杀——按事件和分钟分组）。"
 
 #: services/webservice/pages/player_detail.py
 msgid "First seen"
-msgstr ""
+msgstr "首次出现"
 
 #: services/webservice/pages/player_detail.py
 msgid "Flight performance"
-msgstr ""
+msgstr "飞行表现"
 
 #: services/webservice/pages/player_detail.py
 msgid "Forgiven"
-msgstr ""
+msgstr "已宽恕"
 
 #: services/webservice/pages/player_detail.py
 msgid "Friendly fire and teamkills"
-msgstr ""
+msgstr "友军火力与团队击杀"
 
 #: services/webservice/pages/player_detail.py
 msgid "Ground units"
-msgstr ""
+msgstr "地面单位"
 
 #: services/webservice/pages/player_detail.py
 msgid "Helicopters"
-msgstr ""
+msgstr "直升机"
 
 #: services/webservice/pages/player_detail.py
 msgid "IP hash"
-msgstr ""
+msgstr "IP 哈希"
 
 #: services/webservice/pages/player_detail.py
 msgid "Identity & link"
-msgstr ""
+msgstr "身份与关联"
 
 #: services/webservice/pages/player_detail.py
 msgid "Infraction"
-msgstr ""
+msgstr "违规"
 
 #: services/webservice/pages/player_detail.py
 msgid "Infractions"
-msgstr ""
+msgstr "违规"
 
 #: services/webservice/pages/player_detail.py
 msgid "K/D"
@@ -8146,11 +8041,11 @@ msgstr "击杀/死亡比"
 
 #: services/webservice/pages/player_detail.py
 msgid "Killed by AI"
-msgstr ""
+msgstr "被 AI 击杀"
 
 #: services/webservice/pages/player_detail.py
 msgid "Killed by a player"
-msgstr ""
+msgstr "被玩家击杀"
 
 #: services/webservice/pages/player_detail.py
 msgid "Kills"
@@ -8158,15 +8053,15 @@ msgstr "击杀"
 
 #: services/webservice/pages/player_detail.py
 msgid "Kills by target type"
-msgstr ""
+msgstr "按目标类型的击杀"
 
 #: services/webservice/pages/player_detail.py
 msgid "LIVE"
-msgstr ""
+msgstr "实时"
 
 #: services/webservice/pages/player_detail.py
 msgid "Landing rate"
-msgstr ""
+msgstr "着陆率"
 
 #: services/webservice/pages/player_detail.py
 msgid "Landings"
@@ -8174,47 +8069,47 @@ msgstr "降落"
 
 #: services/webservice/pages/player_detail.py
 msgid "Lifting one leaves the other untouched: lifting the ban keeps the watch entry, and removing the watch keeps the ban running until it expires."
-msgstr ""
+msgstr "解除其中一项不会影响另一项：解除封禁会保留监视记录，移除监视则封禁会继续生效直到到期。"
 
 #: services/webservice/pages/player_detail.py
 msgid "Moderation"
-msgstr ""
+msgstr "管理"
 
 #: services/webservice/pages/player_detail.py
 msgid "Module"
-msgstr ""
+msgstr "模块"
 
 #: services/webservice/pages/player_detail.py
 msgid "No"
-msgstr ""
+msgstr "否"
 
 #: services/webservice/pages/player_detail.py
 msgid "No Discord member is linked to this UCID. Linking happens in Discord, so this page states the fact and offers no control for it."
-msgstr ""
+msgstr "此 UCID 未关联任何 Discord 成员。关联在 Discord 中完成，因此本页仅说明情况，不提供相应操作。"
 
 #: services/webservice/pages/player_detail.py
 msgid "No ban"
-msgstr ""
+msgstr "无封禁"
 
 #: services/webservice/pages/player_detail.py
 msgid "No player on this installation carries this UCID. It may have been removed, or the link may be mistyped."
-msgstr ""
+msgstr "此安装中没有任何玩家使用该 UCID。它可能已被移除，或链接输入有误。"
 
 #: services/webservice/pages/player_detail.py
 msgid "No session has been recorded for this player, so there is nothing to chart."
-msgstr ""
+msgstr "该玩家没有记录任何场次，因此暂无可绘制的数据。"
 
 #: services/webservice/pages/player_detail.py
 msgid "No such player"
-msgstr ""
+msgstr "无此玩家"
 
 #: services/webservice/pages/player_detail.py
 msgid "Not approved"
-msgstr ""
+msgstr "未批准"
 
 #: services/webservice/pages/player_detail.py
 msgid "Not on a server right now."
-msgstr ""
+msgstr "当前不在服务器上。"
 
 #: services/webservice/pages/player_detail.py
 msgid "Penalty points"
@@ -8226,19 +8121,19 @@ msgstr "时段"
 
 #: services/webservice/pages/player_detail.py
 msgid "Permanent · no expiry"
-msgstr ""
+msgstr "永久 · 永不过期"
 
 #: services/webservice/pages/player_detail.py
 msgid "Playtime per map"
-msgstr ""
+msgstr "各地图游玩时长"
 
 #: services/webservice/pages/player_detail.py
 msgid "Playtime per module"
-msgstr ""
+msgstr "各模组游玩时长"
 
 #: services/webservice/pages/player_detail.py
 msgid "Playtime per server"
-msgstr ""
+msgstr "各服务器游玩时长"
 
 #: services/webservice/pages/player_detail.py
 msgid "Points"
@@ -8246,11 +8141,11 @@ msgstr "分数"
 
 #: services/webservice/pages/player_detail.py
 msgid "Points decay over time, so this total is today's value."
-msgstr ""
+msgstr "积分会随时间衰减，因此该总计为当日数值。"
 
 #: services/webservice/pages/player_detail.py
 msgid "Presence"
-msgstr ""
+msgstr "在线状态"
 
 #: services/webservice/pages/player_detail.py
 msgid "Radios"
@@ -8262,7 +8157,7 @@ msgstr ""
 
 #: services/webservice/pages/player_detail.py
 msgid "SAM sites"
-msgstr ""
+msgstr "防空阵地"
 
 #: services/webservice/pages/player_detail.py
 msgid "Sessions"
@@ -8274,7 +8169,7 @@ msgstr "舰船"
 
 #: services/webservice/pages/player_detail.py
 msgid "Side"
-msgstr ""
+msgstr "阵营"
 
 #: services/webservice/pages/player_detail.py
 msgid "Statistics"
@@ -8286,43 +8181,43 @@ msgstr "起飞"
 
 #: services/webservice/pages/player_detail.py
 msgid "Teamkills"
-msgstr ""
+msgstr "团队击杀"
 
 #, python-brace-format
 msgid "Temporary · expires %(until)s"
-msgstr ""
+msgstr "临时 · 到期 %(until)s"
 
 #: services/webservice/pages/player_detail.py
 msgid "There are no bans logged for this player."
-msgstr ""
+msgstr "该玩家没有封禁记录。"
 
 #: services/webservice/pages/player_detail.py
 msgid "There are no infractions of this player logged."
-msgstr ""
+msgstr "该玩家没有违规记录。"
 
 #: services/webservice/pages/player_detail.py
 msgid "This month"
-msgstr ""
+msgstr "本月"
 
 #: services/webservice/pages/player_detail.py
 msgid "This player has no penalty points."
-msgstr ""
+msgstr "该玩家没有罚分。"
 
 #: services/webservice/pages/player_detail.py
 msgid "This quarter"
-msgstr ""
+msgstr "本季度"
 
 #: services/webservice/pages/player_detail.py
 msgid "This year"
-msgstr ""
+msgstr "本年"
 
 #: services/webservice/pages/player_detail.py
 msgid "Time (UTC)"
-msgstr ""
+msgstr "时间（UTC）"
 
 #: services/webservice/pages/player_detail.py
 msgid "Timeframe"
-msgstr ""
+msgstr "时间范围"
 
 #: services/webservice/pages/player_detail.py
 msgid "Total"
@@ -8330,51 +8225,51 @@ msgstr "总计"
 
 #: services/webservice/pages/player_detail.py
 msgid "Validated"
-msgstr ""
+msgstr "已验证"
 
 #: services/webservice/pages/player_detail.py
 msgid "Watch"
-msgstr ""
+msgstr "监视"
 
 #: services/webservice/pages/player_detail.py
 msgid "and not on the watchlist · nothing is waiting here."
-msgstr ""
+msgstr "且不在监视列表中 · 此处没有待处理事项。"
 
 #: services/webservice/pages/player_detail.py
 msgid "last seen"
-msgstr ""
+msgstr "最后出现"
 
 #: services/webservice/pages/player_detail.py
 msgid "linked to"
-msgstr ""
+msgstr "已关联"
 
 #: services/webservice/pages/player_detail.py
 msgid "most recent"
-msgstr ""
+msgstr "最近"
 
 #: services/webservice/pages/player_detail.py
 msgid "no expiry"
-msgstr ""
+msgstr "永不过期"
 
 #: services/webservice/pages/player_detail.py
 msgid "not linked to a Discord member"
-msgstr ""
+msgstr "未关联 Discord 成员"
 
 #: services/webservice/pages/player_detail.py
 msgid "players only:"
-msgstr ""
+msgstr "仅玩家："
 
 #: services/webservice/pages/player_detail.py
 msgid "see the log"
-msgstr ""
+msgstr "查看日志"
 
 #: services/webservice/pages/player_detail.py
 msgid "sessions"
-msgstr ""
+msgstr "场次"
 
 #: services/webservice/pages/player_detail.py
 msgid "the ban ends"
-msgstr ""
+msgstr "封禁结束"
 
 #: services/webservice/pages/statistics.py
 msgid "30 days"
@@ -8567,12 +8462,6 @@ msgstr "FPS"
 msgid "FPS / Ping"
 msgstr "FPS / Ping"
 
-msgid "KB/s read (blue) · write (orange)"
-msgstr "KB/s 读取（蓝色）· 写入（橙色）"
-
-msgid "KB/s sent (blue) · recv (green)"
-msgstr "KB/s 发送（蓝色）· 接收（绿色）"
-
 msgid "Last hour"
 msgstr "最近一小时"
 
@@ -8596,9 +8485,6 @@ msgstr "连接池"
 
 msgid "Queued"
 msgstr "排队"
-
-msgid "RAM + paged, MB"
-msgstr "内存 + 分页，MB"
 
 msgid "Server load"
 msgstr "服务器负载"
@@ -9254,7 +9140,7 @@ msgstr "立即生效，无需重启。"
 
 #: services/webservice/templates/access.html:85
 msgid "Control"
-msgstr "权限项"
+msgstr "控制"
 
 #: services/webservice/pages/access.py:170
 msgid "Expert Mode and the shared scheduler default"
@@ -9733,84 +9619,84 @@ msgid ""
 "Pick anything that sounds like your server. Every tick pre-fills a set "
 "of plugins for all the servers you just configured — you can change any "
 "of it, and nothing is written yet."
-msgstr ""
+msgstr "随意选择一个符合你服务器的选项。每个勾选都会为刚配置的所有服务器预填一组插件 — 你可以随意更改，此时尚未写入任何内容。"
 
 #: services/webservice/setup/plugins.py
 msgid "Also install"
-msgstr ""
+msgstr "同时安装"
 
 #: services/webservice/setup/plugins.py
 msgid "Radio for {instance} — pick one"
-msgstr ""
+msgstr "为 {instance} 选择电台 — 请选择一个"
 
 #: services/webservice/setup/plugins.py
 msgid "Both at once would fight over the same audio."
-msgstr ""
+msgstr "两者同时启用会争用同一音频。"
 
 #: services/webservice/setup/plugins.py
 msgid "DCS-SRS"
-msgstr ""
+msgstr "DCS-SRS"
 
 #: services/webservice/setup/plugins.py
 msgid "Found at {path}. Each server gets its own SRS port, two apart, above the ports already in use."
-msgstr ""
+msgstr "已找到：{path}。每个服务器分配独立的 SRS 端口，间隔为二，且高于已占用的端口。"
 
 #: services/webservice/setup/plugins.py
 msgid ""
 "Not found on this machine. Install it first, or add the path later in the console. Each server "
 "gets its own SRS port, two apart, above the ports already in use."
-msgstr ""
+msgstr "此计算机上未找到。请先安装，或稍后在控制台添加路径。每个服务器分配独立的 SRS 端口，间隔为二，且高于已占用的端口。"
 
 #: services/webservice/setup/plugins.py
 msgid "DCS Voice Chat"
-msgstr ""
+msgstr "DCS Voice Chat"
 
 #: services/webservice/setup/plugins.py
 msgid ""
 "Built into DCS. Nothing to install; the bot just switches the server "
 "side on."
-msgstr ""
+msgstr "内置于 DCS。无需安装；机器人只需开启服务器端。"
 
 #: services/webservice/setup/plugins.py
 msgid "Tactical view"
-msgstr ""
+msgstr "战术视图"
 
 #: services/webservice/setup/plugins.py
 msgid "Tacview"
-msgstr ""
+msgstr "Tacview"
 
 #: services/webservice/setup/plugins.py
 msgid "Found at {path}. One recorded ACMI per flight."
-msgstr ""
+msgstr "已找到：{path}。每次飞行记录一个 ACMI 文件。"
 
 #: services/webservice/setup/plugins.py
 msgid "LotAtC"
-msgstr ""
+msgstr "LotAtC"
 
 #: services/webservice/setup/plugins.py
 msgid "Found at {path}."
-msgstr ""
+msgstr "已找到：{path}。"
 
 #: services/webservice/setup/plugins.py
 msgid ""
 "Not found on this machine. Install it first, or add the path later in "
 "the console."
-msgstr ""
+msgstr "此计算机上未找到。请先安装，或稍后在控制台添加路径。"
 
 #: services/webservice/setup/plugins.py
 msgid ""
 "There are many more extensions — GCI, weather, persistence, mod manager "
 "and others. Every one of them has a form in the web admin console once "
 "the bot is running."
-msgstr ""
+msgstr "还有更多扩展 — GCI、天气、持久化、模组管理器等。机器人运行后，每个扩展在 Web 管理控制台中都有对应的表单。"
 
 #: services/webservice/setup/tour.py
 msgid "What do you run?"
-msgstr ""
+msgstr "你运行什么？"
 
 #: services/webservice/setup/tour.py
 msgid "the extensions are merged into this file"
-msgstr ""
+msgstr "扩展会合并到此文件"
 
 #: services/webservice/setup/review.py
 msgid "{instance}: SRS was not found — no port allocated"
@@ -10139,8 +10025,8 @@ msgstr "各服务器场次"
 msgid "The three windows are the statistics engine's own month, quarter and year, offered as 30, 90 and 365 days."
 msgstr "三个时段是统计引擎自身的月、季度和年，分别以 30、90 和 365 天呈现。"
 
-msgid "Type the first letters of a name in the search box above. The search matches the beginning of a pilot's name, not any part of it."
-msgstr "在上方搜索框中输入名字的前几个字母。搜索只匹配名字的开头，不匹配中间部分。"
+msgid "Type part of a pilot's name in either search box. The search matches anywhere in the name, not just the beginning."
+msgstr "在任意一个搜索框中输入飞行员名字的一部分。搜索匹配名字中的任意位置，而不仅限于开头。"
 
 msgid "Unknown"
 msgstr "未知"
@@ -10315,8 +10201,8 @@ msgid "The aircraft"
 msgstr "机型"
 
 #: services/webservice/templates/site_overview.html:226
-msgid "The squadrons that fly here."
-msgstr "在这里飞行的中队。"
+msgid "Every squadron, ranked by the campaign points its pilots have earned here."
+msgstr "每个中队，按其飞行员在此赢得的战役积分排名。"
 
 #: services/webservice/templates/site_overview.html:83
 msgid "This community"
@@ -11590,27 +11476,27 @@ msgstr "上次 DCS 更新检查：{when}。"
 
 #: services/webservice/pages/node_settings.py
 msgid "Enabling…"
-msgstr ""
+msgstr "正在启用…"
 
 #: services/webservice/pages/node_settings.py
 msgid "Disabling…"
-msgstr ""
+msgstr "正在禁用…"
 
 #: services/webservice/pages/node_settings.py
 msgid "This is running now — the switch unlocks when it is done"
-msgstr ""
+msgstr "正在运行 — 完成后开关将解锁"
 
 #: services/webservice/pages/node_settings.py
 msgid "Turning %(name)s on — installing can take a few minutes. The switch stays locked until it is done and the result follows here."
-msgstr ""
+msgstr "正在启用 %(name)s — 安装可能需要几分钟。完成后开关才会解锁，结果将显示在此处。"
 
 #: services/webservice/pages/node_settings.py
 msgid "Turning %(name)s off — the switch stays locked until it is done and the result follows here."
-msgstr ""
+msgstr "正在禁用 %(name)s — 完成后开关才会解锁，结果将显示在此处。"
 
 #: services/webservice/pages/node_settings.py
 msgid "%(name)s is already being switched — wait for it to finish. Nothing was started."
-msgstr ""
+msgstr "%(name)s 已在切换中 — 请等待其完成。未启动任何操作。"
 
 # ---------------------------------------------------------------- the public fleet pages
 msgid "%(count)s credential line(s) withheld"
@@ -12097,3 +11983,1385 @@ msgstr "过滤：名称、UCID 或原因包含 %(query)s · %(total)s 条封禁�
 #: services/webservice/readmodels/bans.py
 msgid "No ban matches that search."
 msgstr "没有封禁符合该搜索。"
+
+msgid "Squadron rating"
+msgstr "中队评分"
+
+msgid "Members"
+msgstr "成员"
+
+msgid "No squadron is registered on this site yet."
+msgstr "本站点还没有注册任何中队。"
+
+msgid "That squadron was not found on this site."
+msgstr "在此站点上未找到该中队。"
+
+msgid "One squadron"
+msgstr "单个中队"
+
+msgid "All squadrons"
+msgstr "所有中队"
+
+msgid "Squadron · %(rank)s of %(total)s"
+msgstr "中队 · 第 %(rank)s 个，共 %(total)s 个"
+
+msgid "Roster"
+msgstr "名册"
+
+msgid "Where the credits come from"
+msgstr "积分的来源"
+
+msgid "A squadron's campaign points are the sum of its pilots' credits; the bars show which pilots carried it."
+msgstr "中队的战役积分是其飞行员积分之和；条形图显示谁贡献了这些积分。"
+
+msgid "No campaign credits have been recorded for this squadron yet."
+msgstr "该中队尚无战役积分记录。"
+
+msgid "Every figure on this page is read from the site's own servers: sorties are flights recorded against this site, and playtime is seated time, not mission time."
+msgstr "本页的每个数字都读取自本站点自己的服务器：架次是在这里记录的飞行，游戏时长是坐在座舱里的时间，而不是任务时间。"
+
+msgid "Standings · campaign"
+msgstr "排名 · 战役"
+
+msgid "Campaign standings"
+msgstr "战役排名"
+
+msgid "campaign points, scaled to the leader"
+msgstr "战役积分，以领先者为基准"
+
+msgid "Rating"
+msgstr "评分"
+
+msgid "Rank by"
+msgstr "排序方式"
+
+msgid "Squadron"
+msgstr "中队"
+
+msgid "How the Squadrons page presents its standings"
+msgstr "中队页面如何呈现排名"
+
+msgid "The same standings, drawn as one card per squadron or as one dense table. It changes no figure and no address."
+msgstr "相同的排名，绘制为每个中队一张卡片，或绘制为一张紧凑的表格。它不改变任何数字，也不改变任何地址。"
+
+msgid "Cards"
+msgstr "卡片"
+
+msgid "List"
+msgstr "列表"
+
+msgid "Carrier"
+msgstr "舰载机"
+
+msgid "No carrier qualification has been recorded here yet."
+msgstr "这里还没有记录任何舰载机资质。"
+
+msgid "That pilot has no carrier record on this site."
+msgstr "该飞行员在本站没有舰载机记录。"
+
+msgid "No carrier pass has been recorded for you on this site's servers yet."
+msgstr "本站服务器上还没有记录你的任何着舰。"
+
+msgid "Grade"
+msgstr "评分"
+
+msgid "All airframes"
+msgstr "全部机型"
+
+msgid "Traps on these servers"
+msgstr "这些服务器上的着舰"
+
+msgid "Pilots qualified"
+msgstr "合格飞行员"
+
+msgid "Perfect passes"
+msgstr "完美着舰"
+
+msgid "Night traps"
+msgstr "夜间着舰"
+
+msgid "Traps"
+msgstr "着舰"
+
+msgid "At night"
+msgstr "夜间"
+
+msgid "Last trap"
+msgstr "最近着舰"
+
+msgid "Average points"
+msgstr "平均分"
+
+msgid "Carrier · qualifications"
+msgstr "舰载机 · 资质"
+
+msgid "Who has been trapping on these servers, how the LSO graded each pass, and how the last weeks ran — one column per day."
+msgstr "谁在这些服务器上着舰、LSO 如何评分，以及最近几周的状况——每天一列。"
+
+msgid "Traps recorded"
+msgstr "已记录着舰"
+
+msgid "Airframe"
+msgstr "机型"
+
+msgid "The board"
+msgstr "看板"
+
+msgid "Avg points"
+msgstr "平均分"
+
+msgid "Perfect"
+msgstr "完美"
+
+msgid "Night"
+msgstr "夜间"
+
+msgid "unranked"
+msgstr "未排名"
+
+msgid "night pass"
+msgstr "夜间着舰"
+
+msgid "How a pass is graded"
+msgstr "着舰如何评分"
+
+msgid "LSO grade"
+msgstr "LSO 评分"
+
+msgid "Every trap carries the LSO's grade and the points it earns. A tile is one pass, oldest on the left; up to two are drawn per day and the rest are counted."
+msgstr "每次着舰都带有 LSO 的评分和对应分数。一个方块代表一次着舰，最旧的位于左侧；每天最多画两个，其余以数字计数。"
+
+msgid "%(points)s pts"
+msgstr "%(points)s 分"
+
+msgid "Night pass"
+msgstr "夜间着舰"
+
+msgid "The pass that counts"
+msgstr "计入的着舰"
+
+msgid "A pilot is ranked from five passes on these servers; fewer than that is listed below the board, unranked, whatever the average. The average is the pilot's whole record on these servers."
+msgstr ""
+"在这些服务器上至少有五次着舰的飞行员才参与排名；不足五次的列在榜单下方，不参与排名，无论其平均值如何。平均值是该飞行员在这些服务器上的完整记录。"
+
+msgid "The server scope narrows every figure and the grid to that server."
+msgstr "服务器筛选会把所有数字和看板限定到该服务器。"
+
+msgid "Carrier record not found"
+msgstr "未找到舰载机记录"
+
+msgid "Carrier record"
+msgstr "舰载机记录"
+
+msgid "No carrier record"
+msgstr "没有舰载机记录"
+
+msgid "Back to the carrier board"
+msgstr "返回舰载机看板"
+
+msgid "Carrier · record"
+msgstr "舰载机 · 记录"
+
+msgid "Every trap this pilot has flown on these servers, with the LSO's grade and remark."
+msgstr "该飞行员在这些服务器上的每次着舰，附 LSO 的评分和备注。"
+
+msgid "Carrier badges"
+msgstr "舰载机徽章"
+
+msgid "earned from the trap record"
+msgstr "根据着舰记录获得"
+
+msgid "%(left)s to go"
+msgstr "还差 %(left)s"
+
+msgid "Wire"
+msgstr "拦阻索"
+
+msgid "Remark"
+msgstr "备注"
+
+msgid "Only the newest passes are listed."
+msgstr "仅列出最新的着舰。"
+
+msgid "no pass recorded"
+msgstr "没有记录着舰"
+
+msgid "%(count)s traps"
+msgstr "%(count)s 次着舰"
+
+msgid "The passes you flew on this site's servers, newest first, with the LSO's grade and remark and the trap sheet the pass was graded from. Nobody else sees these sheets — the grades and the remarks are the part the board shows."
+msgstr "你在本站服务器上的着舰记录，最新的在前，附 LSO 的评分、备注以及评分的着舰图。其他人看不到这些着舰图——评分和备注才是看板展示的部分。"
+
+msgid "Your traps"
+msgstr "你的着舰"
+
+msgid "Trap sheet"
+msgstr "着舰图"
+
+msgid "Newer passes"
+msgstr "较新的着舰"
+
+msgid "Older passes"
+msgstr "较早的着舰"
+
+msgid "The pass"
+msgstr "该次着舰"
+
+msgid "wire %(wire)s"
+msgstr "%(wire)s 号索"
+
+msgid "Trap sheet plot of the pass"
+msgstr "该次着舰的着舰图"
+
+msgid "Glideslope, lineup and angle of attack for that pass, as the LSO graded it."
+msgstr "该次着舰的下滑道、对正与迎角，按 LSO 的评定。"
+
+msgid "%(points)s points"
+msgstr "%(points)s 分"
+
+msgid "First trap"
+msgstr "首次着舰"
+
+msgid "Century"
+msgstr "百次"
+
+msgid "Perfect pass"
+msgstr "完美着舰"
+
+msgid "Night qual"
+msgstr "夜间资质"
+
+msgid "Every wire"
+msgstr "全部拦阻索"
+
+msgid "Clean fifty"
+msgstr "连续五十次"
+
+
+
+msgid "one column per trap"
+msgstr "每次着舰一列"
+
+msgid "Trap %(number)s"
+msgstr "第 %(number)s 次着舰"
+
+msgid "%(count)s pending"
+msgstr "%(count)s 待处理"
+
+msgid "Applications"
+msgstr "申请"
+
+msgid "Applied"
+msgstr "已申请"
+
+msgid "Applied %(since)s."
+msgstr "已于 %(since)s 申请。"
+
+msgid "Apply"
+msgstr "申请"
+
+msgid "Apply to %(name)s"
+msgstr "申请加入 %(name)s"
+
+msgid "Apply to join"
+msgstr "申请加入"
+
+msgid "Approve"
+msgstr "批准"
+
+msgid "Approved, and you are on the roster at once; the squadron's Discord role is handed to you if it has one."
+msgstr "已批准，你立即进入名册；如果该中队有 Discord 角色，会一并交给你。"
+
+msgid "Approving puts the pilot on the roster at once. Declining keeps your note on their own page, so their answer is never a silence."
+msgstr "批准会立即把飞行员放进名册。拒绝会把你的留言留在对方自己的页面上，所以对方的答复永远不会变成沉默。"
+
+msgid "Back to the squadron"
+msgstr "返回中队"
+
+msgid "Decision"
+msgstr "决定"
+
+msgid "Decline"
+msgstr "拒绝"
+
+msgid "Either of them approves or declines it. You get the answer here and in Discord."
+msgstr "两人中任何一人都可以批准或拒绝。答复会显示在这里和 Discord 中。"
+
+msgid "I fly the Hornet and the Tomcat, mostly evenings CET."
+msgstr "我飞 Hornet 和 Tomcat，大多在 CET 的晚上。"
+
+msgid "Join this squadron"
+msgstr "加入此中队"
+
+msgid "Locking a squadron is the same switch as /squadron lock in Discord — one decision, one place to change it."
+msgstr "锁定中队与 Discord 中的 /squadron lock 是同一个开关——一个决定，只有一处可以改。"
+
+msgid "Manage"
+msgstr "管理"
+
+msgid "Manage this squadron"
+msgstr "管理此中队"
+
+msgid "No application has been made to this squadron yet."
+msgstr "还没有人申请加入此中队。"
+
+msgid "One application per squadron at a time. You can withdraw it while it is pending."
+msgstr "每个中队同时只能有一份申请。在待处理期间你可以撤回。"
+
+msgid "One form. The CO and the XO both see it, and one of them answers."
+msgstr "一张表单。CO 和 XO 都能看到，由其中一人答复。"
+
+msgid "See the public page"
+msgstr "查看公开页面"
+
+msgid "Send application"
+msgstr "发送申请"
+
+msgid "Sign in to apply to this squadron."
+msgstr "登录后才能申请加入此中队。"
+
+msgid "Squadrons · application"
+msgstr "中队 · 申请"
+
+msgid "Squadrons · management"
+msgstr "中队 · 管理"
+
+msgid "The CO and the XO both get a direct message in Discord with your application, so a squadron never waits on one person being online."
+msgstr "CO 和 XO 都会在 Discord 收到带你申请的私信，所以中队从不需要等某个人在线。"
+
+msgid "The CO and the XO decide who joins — you will hear back either way."
+msgstr "由 CO 和 XO 决定谁可以加入——无论如何你都会收到答复。"
+
+msgid "The public squadron page"
+msgstr "中队的公开页面"
+
+msgid "The squadron"
+msgstr "该中队"
+
+msgid "This squadron declined your application."
+msgstr "该中队拒绝了你的申请。"
+
+msgid "This squadron does not take applications."
+msgstr "该中队不接受申请。"
+
+msgid "This squadron is locked: no application is accepted and the public page offers none."
+msgstr "该中队已锁定：不接受任何申请，公开页面也不提供申请入口。"
+
+msgid "This squadron takes applications; pilots apply from its public page."
+msgstr "该中队接受申请；飞行员在其公开页面申请。"
+
+msgid "Waiting for you"
+msgstr "等待你处理"
+
+msgid "What happens next"
+msgstr "接下来会发生什么"
+
+msgid "Why do you want to join, and what do you fly?"
+msgstr "你为什么想加入，飞什么？"
+
+msgid "Withdraw application"
+msgstr "撤回申请"
+
+msgid "You are on this squadron's roster."
+msgstr "你已在该中队名册中。"
+
+msgid "You command this squadron as %(rank)s."
+msgstr "你以 %(rank)s 身份指挥该中队。"
+
+msgid "Your application"
+msgstr "你的申请"
+
+msgid "Your application is pending. The CO or the XO answers it."
+msgstr "你的申请正在等待处理。由 CO 或 XO 答复。"
+
+msgid "application"
+msgstr "申请"
+
+msgid "applications"
+msgstr "申请"
+
+#: services/webservice/pages/squadrons.py:70
+msgid "Every squadron, its members and its two command posts."
+msgstr "每个中队、其成员及其两个指挥岗位。"
+
+#: services/webservice/pages/squadrons.py:72
+msgid "Create a squadron"
+msgstr "创建中队"
+
+
+
+#: services/webservice/pages/squadrons.py:144
+msgid "Discord role"
+msgstr "Discord 角色"
+
+#: services/webservice/pages/squadrons.py:145
+msgid "Discord channel"
+msgstr "Discord 频道"
+
+#: services/webservice/templates/squadron_form.html:101
+msgid "The guild's role and channel lists could not be read right now (the bot is "
+"not connected to a guild) — only \"not set\" can be chosen."
+msgstr "无法读取服务器的角色和频道列表（机器人未连接到任何服务器）——只能选择“未设置”。"
+#: services/webservice/pages/squadrons.py:84
+msgid "CO"
+msgstr "指挥官"
+
+#: services/webservice/pages/squadrons.py:85
+msgid "XO"
+msgstr "副指挥官"
+
+#: services/webservice/pages/squadrons.py:89
+msgid "open"
+msgstr "开放"
+
+
+
+#: services/webservice/pages/squadrons.py:95
+msgid "No squadron exists yet."
+msgstr "尚无中队。"
+
+#: services/webservice/pages/squadrons.py:96
+msgid "The squadron actions are not available in this process, so this page is read-only."
+msgstr "此进程中无法执行中队操作，因此本页面为只读。"
+
+#: services/webservice/pages/squadrons.py:97
+msgid "A squadron name is required."
+msgstr "必须填写中队名称。"
+
+#: services/webservice/pages/access.py:249
+msgid "the squadron list and its command posts"
+msgstr "中队列表及其指挥岗位"
+
+#: services/webservice/pages/access.py:250
+msgid "create a squadron and set its CO, its XO and its lock"
+msgstr "创建中队并设置其指挥官、副指挥官和锁定状态"
+
+msgid "The squadron's own details, its roster and its two command posts."
+msgstr "该中队的自身信息、名册以及两个指挥岗位。"
+
+msgid "New squadron"
+msgstr "新建中队"
+
+msgid "Edit squadron"
+msgstr "编辑中队"
+
+msgid "Add squadron"
+msgstr "添加中队"
+
+msgid "Edit"
+msgstr "编辑"
+
+msgid "Edit this squadron"
+msgstr "编辑此中队"
+
+msgid "Delete this squadron"
+msgstr "删除此中队"
+
+msgid "The roster, and the search box that adds players to it."
+msgstr "名册，以及把玩家加入其中的搜索框。"
+
+msgid "No player is on this squadron's roster yet."
+msgstr "该中队名册中还没有玩家。"
+
+msgid "Add a member"
+msgstr "添加成员"
+
+msgid "name or UCID"
+msgstr "名称或 UCID"
+
+msgid "Image URL"
+msgstr "图片 URL"
+
+msgid "Delete squadron {name}?"
+msgstr "删除中队 {name}？"
+
+msgid "The squadron, its roster and its applications are removed, and the bot log records the removal and your name."
+msgstr "该中队、其名册和申请都会被移除，机器人日志会记录此次移除及你的名字。"
+
+msgid "Delete the squadron"
+msgstr "删除中队"
+
+msgid "The deletion is refused unless this matches the squadron's name exactly."
+msgstr "除非与此中队的名称完全一致，否则删除会被拒绝。"
+
+msgid "Not done (that player is not on this squadron's roster)."
+msgstr "未执行（该玩家不在本中队名册中）。"
+
+
+msgid "That squadron was not found."
+msgstr "未找到该中队。"
+
+
+msgid "Image"
+msgstr "图像"
+
+msgid "Remove this member from the roster"
+msgstr "将该成员移出名册"
+
+msgid "Remove {name} from the squadron?"
+msgstr "将 {name} 移出中队？"
+
+msgid "The player leaves the roster, and the bot log records the removal and your name."
+msgstr "该玩家将离开名册，机器人日志会记录此次移除及你的名字。"
+
+msgid "The removal is refused unless this matches the player's name exactly."
+msgstr "除非与此玩家的名称完全一致，否则移除会被拒绝。"
+
+msgid "This member holds the {rank} post. The removal clears it, and the squadron has no {rank} until another is assigned."
+msgstr "该成员担任 {rank} 职位。移除后该职位将被清空，在任命他人之前，中队将没有 {rank}。"
+
+
+#: services/webservice/pages/actions.py
+msgid "Restart node — ends the bot process on {node}; its DCS servers keep running and are picked up again when it is back"
+msgstr "重启节点 — 结束 {node} 上的机器人进程；其 DCS 服务器继续运行，并在节点恢复后重新接管"
+
+#: services/webservice/pages/actions.py
+msgid "ends the bot process; its DCS servers keep running"
+msgstr "结束机器人进程；其 DCS 服务器继续运行"
+
+#: services/webservice/pages/actions.py
+msgid "<b>The bot on {node} stops and comes back.</b> Its {servers} server(s) keep running with {players} player(s) on them, with nothing managing them until the node is back."
+msgstr "<b>{node} 上的机器人会停止并重新启动。</b>其上的 {servers} 台服务器与 {players} 名玩家继续运行，在节点恢复之前无人管理。"
+
+#: services/webservice/pages/actions.py
+msgid "A node restart ends the bot process on that machine; the launcher there brings the node back. Its DCS servers are separate processes: they keep running while the node is down, and the node picks them up again when it is back."
+msgstr "重启节点会结束该机器上的机器人进程；那里的启动器会把节点带回来。其 DCS 服务器是独立进程：节点下线期间它们继续运行，节点恢复后会重新接管它们。"
+
+#: services/webservice/pages/actions.py
+msgid "Restart {node} — the bot stops and comes back, its DCS servers keep running"
+msgstr "重启 {node} — 机器人停止并重新启动，其 DCS 服务器继续运行"
+
+#: services/webservice/pages/actions.py
+msgid "Shut down node — ends the bot process on {node} for good; its DCS servers keep running, with nothing managing them"
+msgstr "关闭节点 — 永久结束 {node} 上的机器人进程；其 DCS 服务器继续运行，但无人管理"
+
+#: services/webservice/pages/actions.py
+msgid "ends the bot process for good; its DCS servers keep running"
+msgstr "永久结束机器人进程；其 DCS 服务器继续运行"
+
+#: services/webservice/pages/actions.py
+msgid "<b>The bot on {node} stops and nothing brings it back.</b> Its {servers} server(s) keep running with {players} player(s) on them, with nothing managing them until somebody starts the node on that machine."
+msgstr "<b>{node} 上的机器人会停止，且没有任何东西能把它带回来。</b>其上的 {servers} 台服务器与 {players} 名玩家继续运行，直到有人在那台机器上启动节点前无人管理。"
+
+#: services/webservice/pages/actions.py
+msgid "A node shutdown ends the bot process on that machine for good: somebody has to start the node THERE, at the machine. A node that is down cannot be started from this browser. Its DCS servers are separate processes and keep running, with nothing managing them while the node is down."
+msgstr "关闭节点会永久结束该机器上的机器人进程：必须有人在那台机器那里启动节点。已下线的节点无法从此浏览器启动。其 DCS 服务器是独立进程，会继续运行，在节点下线期间无人管理。"
+
+#: services/webservice/pages/actions.py
+msgid "Shut down {node} — the bot stops for good, its DCS servers keep running"
+msgstr "关闭 {node} — 机器人永久停止，其 DCS 服务器继续运行"
+
+#: services/webservice/pages/actions.py
+msgid "Upgrade node — update DCSServerBot on {node} and restart it; the bot stops, its DCS servers keep running"
+msgstr "升级节点 — 更新 {node} 上的 DCSServerBot 并重启它；机器人停止，其 DCS 服务器继续运行"
+
+#: services/webservice/pages/actions.py
+msgid "update and restart; its DCS servers keep running"
+msgstr "更新并重启；其 DCS 服务器继续运行"
+
+#: services/webservice/pages/actions.py
+msgid "<b>The bot on {node} stops for the update and comes back.</b> Its {servers} server(s) keep running with {players} player(s) on them, with nothing managing them while the node is down."
+msgstr "<b>{node} 上的机器人会为更新而停止并重新启动。</b>其上的 {servers} 台服务器与 {players} 名玩家继续运行，在节点下线期间无人管理。"
+
+#: services/webservice/pages/actions.py
+msgid "The node is updated and restarted, and its DCS servers keep running through it. The console offers Upgrade ONLY while the node itself reports an update pending — it asks every node in the background, never while rendering a page, and this control is gone again once there is nothing to upgrade."
+msgstr "节点会被更新并重启，其 DCS 服务器在此期间继续运行。只有当节点自身报告有更新待处理时，控制台才会提供“升级” — 它在后台询问每个节点，从不在渲染页面时询问，一旦没有可升级的内容，此控件又会消失。"
+
+#: services/webservice/pages/actions.py
+msgid "Upgrade {node} — the bot updates and restarts, its DCS servers keep running"
+msgstr "升级 {node} — 机器人更新并重启，其 DCS 服务器继续运行"
+
+#: services/webservice/pages/nodes.py
+msgid "Every node in the cluster, with the instances and servers it carries. Acting on a node restarts or ends the bot on it — its DCS servers keep running, and taking servers offline is the control that stops them."
+msgstr "集群中的每个节点，及其承载的实例和服务器。对节点执行操作会重启或结束其上的机器人 — 其 DCS 服务器继续运行，只有将服务器置为离线才会停止它们。"
+
+#: services/webservice/config_apply.py
+msgid "The bot on %(node)s stops and comes back: the launcher on that machine starts it again, and its DCS servers keep running through it."
+msgstr "%(node)s 上的机器人会停止并重新启动：那台机器上的启动器会再次启动它，其 DCS 服务器在此期间继续运行。"
+
+#: services/webservice/config_apply.py
+msgid "Restarting the bot on %(node)s — its DCS servers keep running. This page reloads once now; if the console does not answer yet, reload it again in a moment."
+msgstr "正在重启 %(node)s 上的机器人——它的 DCS 服务器继续运行。此页现在会刷新一次；如果控制台还没有响应，请稍后再刷新一次。"
+
+#: services/webservice/pages/users.py:165:165
+msgid "%(count)s account(s)"
+msgstr "%(count)s 个账户"
+
+#: services/webservice/pages/music.py:239
+msgid "%(free)s free of %(total)s"
+msgstr "%(free)s 可用，共 %(total)s"
+
+#: services/webservice/pages/server_detail.py:1421
+msgid "%(free)s free of %(total)s on node %(node)s"
+msgstr "节点 %(node)s 上 %(free)s 可用，共 %(total)s"
+
+#: services/webservice/pages/users.py:263
+msgid ""
+"A Discord visitor is not an account here: their rights come from the guild "
+"roles they hold, mapped in the bot's own configuration. This is that "
+"mapping, as the bot reads it."
+msgstr "Discord 访客在这里不是账户：其权限来自其在公会中持有的角色，并由机器人自身的配置进行映射。这就是该映射，即机器人读取到的内容。"
+
+#: services/webservice/pages/users.py:191
+msgid ""
+"A new local account. It can sign in as soon as it is saved — no restart."
+msgstr "一个新的本地账户。保存后即可登录，无需重启。"
+
+#: services/webservice/pages/users.py:245:245
+msgid "A secret is stored. Paste a new one to replace it."
+msgstr "已存储密钥。粘贴新的密钥即可替换。"
+
+#: services/webservice/pages/users.py
+msgid ""
+"A squadron is on this site when at least one of its pilots has flown on one "
+"of its servers, and its member count is those pilots only. Rating reads — "
+"where the community runs no competitive ladder."
+msgstr "只要中队中至少有一名飞行员在这些服务器上飞行过，该中队就会出现在此站点，成员数只计这些飞行员。社区不设竞技排名时，评分显示为 —。"
+
+#: services/webservice/pages/users.py
+msgid ""
+"A squadron is on this site when at least one of its pilots has flown on one "
+"of its servers, and its member count is those pilots only. The rating is the "
+"squadron's combined TrueSkill figure."
+msgstr "只要中队中至少有一名飞行员在这些服务器上飞行过，该中队就会出现在此站点，成员数只计这些飞行员。评分是该中队的综合 TrueSkill 数值。"
+
+#: services/webservice/pages/users.py:175:175
+msgid "Account"
+msgstr "账户"
+
+#: services/webservice/pages/users.py:273:273
+msgid "Account %(name)s deleted — in effect now, no restart."
+msgstr "账户 %(name)s 已删除，立即生效，无需重启。"
+
+#: services/webservice/pages/users.py:272:272
+msgid "Account %(name)s saved — in effect now, no restart."
+msgstr "账户 %(name)s 已保存，立即生效，无需重启。"
+
+#: services/webservice/pages/users.py:1164
+msgid ""
+"Account %(name)s was written, but this process could not rebuild its "
+"identity layer; the next start applies it."
+msgstr "账户 %(name)s 已写入，但当前进程无法重建其身份层；下次启动时生效。"
+
+#: services/webservice/pages/users.py:122:122
+msgid "Accounts"
+msgstr "账户"
+
+#: services/webservice/pages/users.py:166:166
+msgid "Add account"
+msgstr "添加账户"
+
+#: services/webservice/pages/users.py:168
+msgid ""
+"An account holding a cluster role sees every server. An account with only a "
+"scoped role sees the servers it is scoped to."
+msgstr "拥有集群角色的账户可看到所有服务器。仅拥有限定范围角色的账户只能看到其范围内的服务器。"
+
+#: services/webservice/pages/users.py:204:204
+msgid "At least %(minimum)s characters. Only the hash is stored."
+msgstr "至少 %(minimum)s 个字符。仅存储哈希值。"
+
+#: services/webservice/pages/users.py
+msgid ""
+"Changes the password players use to join, applied after the mission loads. "
+"The bot never needs the current password to control the server: leave this "
+"blank and the password stays as it is."
+msgstr "更改玩家加入时使用的密码，任务加载后生效。机器人控制服务器无需当前密码：留空则密码保持不变。"
+
+#: services/webservice/pages/users.py:267:267
+msgid "Console role"
+msgstr "控制台角色"
+
+#: services/webservice/pages/actions.py:4398
+msgid "Controls for {player}"
+msgstr "{player} 的控制"
+
+#: services/webservice/pages/users.py:232:232
+msgid "Copy"
+msgstr "复制"
+
+#: services/webservice/pages/users.py:182:182
+msgid "Delete %(name)s"
+msgstr "删除 %(name)s"
+
+#: services/webservice/pages/users.py:219:219
+msgid "Delete this account"
+msgstr "删除此账户"
+
+#: services/webservice/pages/users.py:275
+msgid ""
+"Discord accepted these credentials — the application and its secret match."
+msgstr "Discord 已接受这些凭据，应用与其密钥匹配。"
+
+#: services/webservice/pages/users.py:164:164
+msgid "Discord application"
+msgstr "Discord 应用"
+
+#: services/webservice/pages/users.py:229
+msgid ""
+"Discord is a second door into this console. The roles a visitor holds in the "
+"guild decide what they may do; the mapping below is where."
+msgstr "Discord 是进入此控制台的第二扇门。访客在公会中持有的角色决定其可执行的操作；下方的映射即在此定义。"
+
+#: services/webservice/pages/users.py:123:123
+msgid "Discord sign-in"
+msgstr "Discord 登录"
+
+#: services/webservice/pages/users.py:274:274
+msgid "Discord sign-in saved — in effect now, no restart."
+msgstr "Discord 登录已保存，立即生效，无需重启。"
+
+#: services/webservice/pages/users.py:1240
+msgid ""
+"Discord sign-in was written, but this process could not rebuild its identity "
+"layer; the next start applies it."
+msgstr "Discord 登录已写入，但当前进程无法重建其身份层；下次启动时生效。"
+
+#: services/webservice/pages/users.py:181:181
+msgid "Edit %(name)s"
+msgstr "编辑 %(name)s"
+
+#: services/webservice/templates/_missions_filter.html:13
+msgid "Filter missions"
+msgstr "筛选任务"
+
+#: services/webservice/pages/users.py
+msgid ""
+"Filter: name or path contains %(query)s · %(shown)s of %(total)s missions"
+msgstr "筛选：名称或路径包含 %(query)s · %(total)s 个任务中的 %(shown)s 个"
+
+#: services/webservice/pages/users.py:268:268
+msgid "Granted by"
+msgstr "授予来源"
+
+#: services/webservice/pages/users.py:202
+msgid ""
+"Leave both empty to keep the current password. Only the hash is stored."
+msgstr "两者均留空则保留当前密码。仅存储哈希值。"
+
+#: services/webservice/pages/users.py:163:163
+msgid "Local accounts"
+msgstr "本地账户"
+
+#: services/webservice/pages/users.py:211
+msgid ""
+"Needed by an account without a cluster role: with no scope it can sign in "
+"and see nothing. An account that holds Admin or DCS Admin sees everything "
+"regardless."
+msgstr "无集群角色的账户需要此项：没有范围时，它虽能登录却什么都看不到。拥有 Admin 或 DCS Admin 的账户则不受影响，可看到全部内容。"
+
+#: services/webservice/pages/users.py:188:188
+msgid "New account"
+msgstr "新账户"
+
+#: services/webservice/pages/users.py:199:199
+msgid "New password"
+msgstr "新密码"
+
+#: services/webservice/scheduler_plan.py:652
+msgid "New server password"
+msgstr "新的服务器密码"
+
+#: services/webservice/templates/server_detail.html:578
+#: services/webservice/templates/server_detail.html:804
+msgid "No mission matches the filter."
+msgstr "没有任务符合筛选条件。"
+
+#: services/webservice/pages/users.py:246:246
+msgid "No secret is stored yet."
+msgstr "尚未存储密钥。"
+
+#: services/webservice/pages/users.py:216
+msgid ""
+"No server declares a managed_by value yet, so there is nothing to scope an "
+"account to."
+msgstr "尚无服务器声明 managed_by 值，因此没有可为账户限定范围的对象。"
+
+#: services/webservice/pages/users.py:226
+msgid ""
+"Nobody signs in with Discord yet. Connect the application and the sign-in "
+"page grows a second button beside the name-and-password form."
+msgstr "尚无人使用 Discord 登录。连接应用后，登录页会在用户名密码表单旁多出一个按钮。"
+
+#: services/webservice/pages/users.py:298
+msgid ""
+"Nothing was saved: %(name)s holds no cluster role and no scope, so it could "
+"sign in and see nothing. Give it a scope, or a cluster role."
+msgstr "未保存：%(name)s 既无集群角色也无范围，登录后将什么都看不到。请为其指定范围或集群角色。"
+
+#: services/webservice/pages/users.py:301
+msgid ""
+"Nothing was saved: %(name)s is the last account holding Admin, and the "
+"console would be left without one."
+msgstr "未保存：%(name)s 是最后一个拥有 Admin 的账户，否则控制台将不再有此类账户。"
+
+#: services/webservice/pages/users.py:294:294
+msgid "Nothing was saved: %(role)s is not a role this installation defines."
+msgstr "未保存：%(role)s 不是此安装所定义的角色。"
+
+#: services/webservice/pages/users.py:309
+msgid ""
+"Nothing was saved: Discord needs a client secret — paste it here once and it "
+"is kept in the secret store."
+msgstr "未保存：Discord 需要客户端密钥，粘贴一次即可保存在密钥库中。"
+
+#: services/webservice/pages/users.py:287:287
+msgid "Nothing was saved: a new account needs a password."
+msgstr "未保存：新账户需要密码。"
+
+#: services/webservice/pages/users.py:286:286
+msgid "Nothing was saved: an account named %(name)s already exists."
+msgstr "未保存：名为 %(name)s 的账户已存在。"
+
+#: services/webservice/pages/users.py:285:285
+msgid "Nothing was saved: an account needs a name."
+msgstr "未保存：账户需要名称。"
+
+#: services/webservice/pages/users.py:296:296
+msgid "Nothing was saved: no server declares %(value)s in its managed_by."
+msgstr "未保存：没有服务器在其 managed_by 中声明 %(value)s。"
+
+#: services/webservice/pages/users.py:305
+msgid ""
+"Nothing was saved: the client id must be the numeric id of the Discord "
+"application."
+msgstr "未保存：客户端 ID 必须是 Discord 应用的数字 ID。"
+
+#: services/webservice/pages/users.py:290
+msgid ""
+"Nothing was saved: the password must be at least %(minimum)s characters."
+msgstr "未保存：密码长度至少为 %(minimum)s 个字符。"
+
+#: services/webservice/pages/users.py:292
+msgid ""
+"Nothing was saved: the password must be at most %(maximum)s characters."
+msgstr "未保存：密码长度最多为 %(maximum)s 个字符。"
+
+#: services/webservice/pages/users.py:307
+msgid ""
+"Nothing was saved: the public base URL must be an absolute http:// or "
+"https:// address."
+msgstr "未保存：公共基础 URL 必须是绝对的 http:// 或 https:// 地址。"
+
+#: services/webservice/pages/users.py:284:284
+msgid "Nothing was saved: the service configuration could not be read."
+msgstr "未保存：无法读取服务配置。"
+
+#: services/webservice/pages/users.py:288:288
+msgid "Nothing was saved: the two passwords are not the same."
+msgstr "未保存：两次输入的密码不一致。"
+
+#: services/webservice/pages/users.py:303:303
+msgid "Nothing was saved: there is no account named %(name)s."
+msgstr "未保存：不存在名为 %(name)s 的账户。"
+
+#: services/webservice/pages/users.py:276:276
+msgid "Nothing was stored: Discord refused these credentials (%(reason)s)."
+msgstr "未存储：Discord 拒绝了这些凭据（%(reason)s）。"
+
+#: services/webservice/pages/users.py:278
+msgid ""
+"Nothing was tested: fill in the client id and the client secret first."
+msgstr "未测试：请先填写客户端 ID 和客户端密钥。"
+
+#: services/webservice/pages/users.py:254
+msgid ""
+"On, a refused page sends the visitor into Discord with no sign-in page in "
+"between. It only takes effect while Discord is the only door — as long as a "
+"local account exists, the sign-in page is where the visitor chooses."
+msgstr ""
+"开启后，被拒绝的页面会直接将访客送入 Discord，中间不显示登录页。仅在 Discord "
+"是唯一入口时生效；只要存在本地账户，访客就在登录页做选择。"
+
+#: services/webservice/pages/users.py:193
+msgid ""
+"One local account. A save applies to the next request this account makes — "
+"no restart. A session that is already open stays signed in; its roles are "
+"read from the configuration again on its next request."
+msgstr "单个本地账户。保存后对该账户的下一次请求生效，无需重启。已打开的会话保持登录状态；其角色会在下一次请求时重新从配置读取。"
+
+#: services/webservice/pages/users.py:252:252
+msgid "Open Discord straight away"
+msgstr "直接打开 Discord"
+
+#: services/webservice/pages/dashboard.py:680
+msgid "Paged (MB)"
+msgstr "分页 (MB)"
+
+#: services/webservice/pages/users.py:234
+msgid ""
+"Paste this into the Discord application's OAuth2 redirects, exactly as "
+"written. Here it is built from the public base URL on this page, and the "
+"code builds it the same way — from the configuration, never from the "
+"request."
+msgstr ""
+"将此内容原样粘贴到 Discord 应用的 OAuth2 重定向中。此处的地址由本页的公共基础 URL "
+"生成，代码也以相同方式生成，始终来自配置，绝不来自请求。"
+
+#: services/webservice/pages/dashboard.py:678
+msgid "Ping (ms)"
+msgstr "Ping (ms)"
+
+#: services/webservice/pages/dashboard.py:679
+msgid "RAM (MB)"
+msgstr "RAM (MB)"
+
+#: services/webservice/pages/dashboard.py:681
+msgid "Read (KB/s)"
+msgstr "读取 (KB/s)"
+
+#: services/webservice/pages/dashboard.py:684
+msgid "Recv (KB/s)"
+msgstr "接收 (KB/s)"
+
+#: services/webservice/pages/users.py
+msgid ""
+"Reordering is only offered on the full list — clear the filter to drag rows."
+msgstr "仅完整列表支持重新排序 — 清除筛选后才能拖动行。"
+
+#: services/webservice/pages/users.py:200:200
+msgid "Repeat it"
+msgstr "再次输入"
+
+#: services/webservice/pages/users.py:176:176
+msgid "Roles"
+msgstr "角色"
+
+#: services/webservice/pages/dashboard.py:683
+msgid "Sent (KB/s)"
+msgstr "发送 (KB/s)"
+
+#: services/webservice/pages/users.py:238
+msgid ""
+"Set the public base URL and this address follows: the code builds it as that "
+"origin plus /auth/discord/callback."
+msgstr "设置公共基础 URL 后，此地址将随之确定：代码会将其构建为该源加上 /auth/discord/callback。"
+
+#: services/webservice/readmodels/views.py:144
+msgid "Storage"
+msgstr "存储"
+
+#: services/webservice/pages/users.py:243
+msgid ""
+"Stored in this installation's secret store, never written into the "
+"configuration file. Leave it empty to keep the secret that is stored."
+msgstr "存储在此安装的密钥库中，绝不会写入配置文件。留空则保留已存储的密钥。"
+
+#: services/webservice/pages/users.py:249
+msgid ""
+"The address a browser uses to reach this console. The redirect URI is "
+"compared against it, so a reverse proxy has to forward the same scheme and "
+"host."
+msgstr "浏览器访问此控制台所用的地址。重定向 URI 会与之比对，因此反向代理必须转发相同的协议和主机。"
+
+#: services/webservice/pages/users.py:266
+msgid ""
+"The bot or its Discord guild cannot be read right now, so this mapping "
+"cannot be shown."
+msgstr "当前无法读取机器人或其 Discord 公会，因此无法显示此映射。"
+
+#: services/webservice/pages/users.py:197:197
+msgid "The name typed in the sign-in form. Renaming keeps the password."
+msgstr "登录表单中输入的名称。改名后密码保留。"
+
+#: services/webservice/pages/users.py:173
+msgid ""
+"The name-and-password door is switched off, so these accounts cannot sign "
+"in. Saving an account switches it on."
+msgstr "名称加密码的入口已关闭，因此这些账户无法登录。保存任一账户即会将其开启。"
+
+#: services/webservice/pages/users.py:221
+msgid ""
+"The password goes with it. Sessions it has open end on their next request."
+msgstr "密码会一并删除。其已打开的会话将在下一次请求时结束。"
+
+#: services/webservice/pages/users.py
+msgid ""
+"The server scope narrows the member count and the campaign points to that "
+"server. The rating is not server-scoped: it is one figure per pilot and "
+"reads the same on every server."
+msgstr "服务器筛选会把成员数和战役点数缩小到该服务器。评分不按服务器区分：它是每名飞行员的一个数值，在所有服务器上都一样。"
+
+#: services/webservice/pages/users.py
+msgid ""
+"The squadrons that fly here, ranked by the campaign points their pilots have "
+"earned. Open one to see its roster."
+msgstr "在这里飞行的中队，按飞行员获得的战役点数排序。打开一个查看其名册。"
+
+#: services/webservice/pages/users.py
+msgid ""
+"The watchlist pair lives here: it changes the player's record, not their "
+"session."
+msgstr "观察名单的两个按钮位于此处：它们修改玩家的记录，而不是其会话。"
+
+#: services/webservice/pages/users.py:207
+msgid ""
+"These are the role names this installation defines. Admin and DCS Admin see "
+"every server; which page a role opens is the Access page's matrix."
+msgstr "这些是本安装定义的角色名称。Admin 和 DCS Admin 可看到所有服务器；角色能打开哪些页面由 Access 页面的矩阵决定。"
+
+#: services/webservice/templates/server_detail.html:769
+msgid "This file is larger than the free space on this drive."
+msgstr "此文件大于该驱动器上的可用空间。"
+
+#: services/webservice/pages/users.py:171
+msgid ""
+"This installation has no local account. Add one to sign in without Discord."
+msgstr "此安装没有本地账户。添加一个即可不使用 Discord 登录。"
+
+#: services/webservice/pages/users.py:184
+msgid ""
+"This page could not read the service configuration, so it cannot show the "
+"accounts. Nothing here is saved."
+msgstr "此页面无法读取服务配置，因此无法显示账户。此处不会保存任何内容。"
+
+#: services/webservice/pages/users.py:259:259
+msgid "Turn off Discord sign-in"
+msgstr "关闭 Discord 登录"
+
+#: services/webservice/pages/users.py:258:258
+msgid "Turn on Discord sign-in"
+msgstr "开启 Discord 登录"
+
+#: services/webservice/pages/users.py:112
+#: services/webservice/pages/users.py:113:112
+#: services/webservice/pages/users.py:112
+#: services/webservice/pages/users.py:113:113
+msgid "User management"
+msgstr "用户管理"
+
+#: services/webservice/pages/users.py:260:260
+msgid "What a Discord member may do"
+msgstr "Discord 成员可执行的操作"
+
+#: services/webservice/pages/users.py:114:114
+msgid "Who may sign in to this website, and what each account may do."
+msgstr "谁可以登录此网站，以及每个账户可执行的操作。"
+
+#: services/webservice/pages/dashboard.py:682
+msgid "Write (KB/s)"
+msgstr "写入 (KB/s)"
+
+#: services/webservice/pages/access.py:244
+msgid "add, change and delete a local account, and set up Discord sign-in"
+msgstr "添加、修改和删除本地账户，并设置 Discord 登录"
+
+#: services/webservice/pages/users.py:251:251
+msgid "auto start"
+msgstr "自动启动"
+
+#: services/webservice/pages/users.py:240:240
+msgid "client id"
+msgstr "客户端 ID"
+
+#: services/webservice/pages/users.py:186:186
+msgid "cluster"
+msgstr "集群"
+
+#: services/webservice/pages/users.py:223:223
+msgid "configured"
+msgstr "已配置"
+
+#: services/webservice/pages/users.py:189:189
+msgid "local"
+msgstr "本地"
+
+#: services/webservice/pages/users.py:213:213
+msgid "managed_by of %(count)s server(s)"
+msgstr "%(count)s 个服务器的 managed_by"
+
+#: services/webservice/pages/users.py:196:196
+msgid "name"
+msgstr "名称"
+
+#: services/webservice/templates/_missions_filter.html:16
+msgid "name or path"
+msgstr "名称或路径"
+
+#: services/webservice/pages/users.py:269:269
+msgid "no Discord role grants it"
+msgstr "没有 Discord 角色授予此权限"
+
+#: services/webservice/pages/users.py:214:214
+msgid "no server declares it right now"
+msgstr "当前没有服务器声明此项"
+
+#: services/webservice/pages/users.py:224:224
+msgid "not configured"
+msgstr "未配置"
+
+#: services/webservice/pages/users.py:247:247
+msgid "public base url"
+msgstr "公共基础 URL"
+
+#: services/webservice/pages/users.py:231:231
+msgid "redirect uri"
+msgstr "重定向 URI"
+
+#: services/webservice/pages/users.py:205:205
+msgid "roles"
+msgstr "角色"
+
+#: services/webservice/pages/users.py:209:209
+msgid "scope"
+msgstr "范围"
+
+#: services/webservice/pages/access.py:243
+msgid "the local accounts and the Discord sign-in"
+msgstr "本地账户与 Discord 登录"
+
+#: services/webservice/pages/users.py:270:270
+msgid "this role does not exist in the guild"
+msgstr "此角色在公会中不存在"
+
+#: services/webservice/pages/users.py:180:180
+msgid "—"
+msgstr "—"
+
+#: services/webservice/templates/site_replays.html:20
+msgid "Tacview · recordings"
+msgstr "Tacview · 录像"
+
+#: services/webservice/templates/site_replays_record.html:18
+msgid "Tacview · recording"
+msgstr "Tacview · 录像"
+
+#: services/webservice/templates/site_replays_record.html:38
+msgid "Back to the Tacview library"
+msgstr "返回 Tacview 库"
+
+msgid "%(count)s flying"
+msgstr "%(count)s 人在飞"
+
+msgid "AB"
+msgstr "AB"
+
+msgid "APP-6"
+msgstr "APP-6"
+
+msgid "Airbases"
+msgstr "机场"
+
+msgid "Aircraft in this recording"
+msgstr "此录像中的机型"
+
+msgid "All recordings"
+msgstr "所有录像"
+
+msgid "BE"
+msgstr "BE"
+
+msgid "Bullseye"
+msgstr "Bullseye"
+
+msgid "CL"
+msgstr "CL"
+
+msgid "CONNECTING"
+msgstr "连接中"
+
+msgid "Callsign, e.g. Viper"
+msgstr "呼号，例如 Viper"
+
+msgid "Chevron"
+msgstr "V 形"
+
+msgid "Coastlines &amp; labels"
+msgstr "海岸线与标注"
+
+msgid "Cursor"
+msgstr "光标"
+
+msgid "Declutter"
+msgstr "精简"
+
+msgid "Display"
+msgstr "显示"
+
+msgid "Download this flight"
+msgstr "下载这次飞行"
+
+#: services/webservice/templates/site_replays_record.html:112
+msgid "Sign in to view and download individual recordings."
+msgstr "登录即可查看并下载单次飞行录像。"
+
+msgid "Every sortie these servers recorded, newest first. Search a pilot's name to find the flights they appear in, or narrow the list by server and by day."
+msgstr "这些服务器记录的全部架次，最新的在前。搜索飞行员姓名可找到他出现的飞行，也可以按服务器和日期缩小范围。"
+
+msgid "FRIEND"
+msgstr "友军"
+
+msgid "File"
+msgstr "文件"
+
+msgid "Filter these flights"
+msgstr "筛选这些飞行"
+
+msgid "Flight"
+msgstr "飞行"
+
+msgid "Fog of war"
+msgstr "战争迷雾"
+
+msgid "Full"
+msgstr "完整"
+
+msgid "HOSTILE"
+msgstr "敌军"
+
+msgid "Joined"
+msgstr "加入时间"
+
+msgid "Labels"
+msgstr "标注"
+
+msgid "Layers"
+msgstr "图层"
+
+msgid "Live map"
+msgstr "实时地图"
+
+msgid "Base map tiles are being built - they appear here once ready"
+msgstr "底图瓦片正在生成，完成后会显示在这里"
+
+msgid "No map assets for this theatre yet"
+msgstr "该战区暂无地图资源"
+
+msgid "The radar service is not running on this node, so no map tiles are being built"
+msgstr "此节点上的雷达服务未运行，因此不会生成地图瓦片"
+
+
+msgid "Mission time"
+msgstr "任务时间"
+
+msgid "My tacviews"
+msgstr "我的 Tacview 录像"
+
+msgid "NEUTRAL"
+msgstr "中立"
+
+msgid "No flight of this recording matches that name."
+msgstr "此录像中没有与该名字相符的飞行。"
+
+msgid "No recording matches that filter."
+msgstr "没有录像符合该筛选条件。"
+
+msgid "No replay has been indexed here yet."
+msgstr "这里还没有建立任何录像索引。"
+
+msgid "No server"
+msgstr "无服务器"
+
+msgid "Pan east"
+msgstr "向东平移"
+
+msgid "Pan north"
+msgstr "向北平移"
+
+msgid "Pan south"
+msgstr "向南平移"
+
+msgid "Pan west"
+msgstr "向西平移"
+
+msgid "Radar"
+msgstr "雷达"
+
+msgid "Radar is not running"
+msgstr "雷达未运行"
+
+msgid "Recentre"
+msgstr "居中"
+
+msgid "Recorder"
+msgstr "录制者"
+
+msgid "Recording"
+msgstr "录像"
+
+msgid "Recordings"
+msgstr "录像"
+
+
+msgid "Show only this pilot"
+msgstr "只显示此飞行员"
+
+msgid "Size"
+msgstr "大小"
+
+msgid "Source"
+msgstr "来源"
+
+msgid "Symbols"
+msgstr "符号"
+
+msgid "That recording is not on this site."
+msgstr "该录像不在此站点上。"
+
+msgid "This recording carries no aircraft."
+msgstr "此录像不包含任何机型。"
+
+msgid "Type"
+msgstr "类型"
+
+msgid "View"
+msgstr "查看"
+
+
+msgid "Zoom in"
+msgstr "放大"
+
+msgid "Zoom out"
+msgstr "缩小"
+
+msgid "air"
+msgstr "固定翼"
+
+msgid "rotary"
+msgstr "旋翼机"
+
+msgid "rows %(first)s – %(last)s of %(total)s"
+msgstr "第 %(first)s – %(last)s 行，共 %(total)s 行"
+
+msgid "Embedding"
+msgstr "嵌入"
+
+msgid "Allow other websites to embed this site"
+msgstr "允许其他网站嵌入此站点"
+
+msgid "A page on another website can show this site inside a frame only when that website's origin is listed here."
+msgstr "只有当另一个网站的源在此列出时，该网站上的页面才能用框架显示此站点。"
+
+msgid "An origin is a scheme and a host, with an optional port — 'https://example.com' or 'http://localhost:8000'. No path, no query, no wildcard and no trailing slash."
+msgstr "源由协议和主机组成，可带端口 — 'https://example.com' 或 'http://localhost:8000'。不要路径、不要查询、不要通配符，也不要末尾斜杠。"
+
+msgid "Off: only this site's own pages may frame it."
+msgstr "已关闭：只有此站点自己的页面可以用框架显示它。"
+
+msgid "+ Add an origin"
+msgstr "+ 添加一个源"
+
+msgid "Origin"
+msgstr "源"
+
+msgid "An embed block needs at least one origin. Add one, or untick the box to switch embedding off."
+msgstr "嵌入区块至少需要一个源。请添加一个，或取消勾选以关闭嵌入。"
+
+msgid "Units"
+msgstr "单位"
+
+msgid "Air"
+msgstr "空中"
+
+msgid "Rotary"
+msgstr "旋翼机"
+
+msgid "No mission is running on this server"
+msgstr "此服务器上没有正在运行的任务"
+
+msgid "The recording's file is no longer available on the node that holds it."
+msgstr "该录像的文件已无法在所存储的节点上获取。"
+
+#: services/webservice/templates/site_replays_record.html:107
+msgid "This recording is too long to trim one flight out of it quickly, so only the whole file is offered here. Download it above and trim it in Tacview."
+msgstr "本条记录太长，无法快速裁剪出单个飞行，因此这里只提供完整文件。请从上方下载，并在 Tacview 中裁剪。"
