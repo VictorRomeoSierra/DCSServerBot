@@ -1,5 +1,6 @@
 local base = _G
 dcsbot     = base.dcsbot
+dcsbot.csarCampaignScopeVersion = 1
 
 --[[
     Initialize the CSAR Events handlers.
@@ -32,6 +33,7 @@ function dcsbot.csarSavePersistentData(data)
 	msg.command = 'csarSavePersistentData'
 	local json = net.lua2json(data)
 	msg.data = json
+	msg.campaign = VRS and VRS.persistence and VRS.persistence.state and VRS.persistence.state.campaignName
 	dcsbot.sendBotTable(msg)
 end
 
@@ -41,13 +43,22 @@ function dcsbot.csarGetPersistentData(data)
 	msg.command = 'csarGetPersistentData'
 	local json = net.lua2json(data)
 	msg.data = json
+	msg.campaign = VRS and VRS.persistence and VRS.persistence.state and VRS.persistence.state.campaignName
 	dcsbot.sendBotTable(msg)
 end
 
-function dcsbot._csarUpdatePersistentData(json)
+function dcsbot._csarUpdatePersistentData(json, campaign)
 	log.write('DCSServerBot', log.DEBUG, 'CSAR: _csarUpdatePersistentData() (mission.lua)')
+	local current = VRS and VRS.persistence and VRS.persistence.state and VRS.persistence.state.campaignName
+	if (current or (campaign and campaign ~= '')) and campaign ~= current then return end
 	local lua = net.json2lua(json)
 	csar.spawnCsar(lua)
+end
+
+function dcsbot._csarCampaignRestoreComplete(campaign)
+	if csar and csar.persistenceRestoreComplete then
+		csar.persistenceRestoreComplete(campaign)
+	end
 end
 
 function dcsbot.rescuedPilot(playername, typename, pilotname)

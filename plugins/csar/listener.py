@@ -11,6 +11,43 @@ if TYPE_CHECKING:
 
 class CsarEventListener(EventListener["Csar"]):
 
+    async def _select_campaign(self, conn, server: Server, data: dict) -> str:
+        campaign = data.get('campaign')
+        if not isinstance(campaign, str) or not campaign:
+            return None
+        cursor = await conn.execute("""
+            INSERT INTO csar_campaign_state
+                (server_name, legacy_owner, current_campaign)
+            VALUES (%s, %s, %s)
+            ON CONFLICT (server_name) DO UPDATE
+                SET current_campaign = EXCLUDED.current_campaign
+            RETURNING legacy_owner, legacy_imported
+        """, (server.name, campaign, campaign))
+        owner, imported = await cursor.fetchone()
+        if owner == campaign and not imported:
+            await conn.execute("""
+                INSERT INTO csar_wounded_campaign
+                    (datestamp, id, coalition, country, pos, coordinates, unitname,
+                     typename, playername, ucid, freq, voice, server_name, campaign_id)
+                SELECT datestamp, id, coalition, country, pos, coordinates, unitname,
+                       typename, playername, ucid, freq, voice, server_name, %s
+                FROM csar_wounded WHERE server_name = %s
+                ON CONFLICT (id, server_name, campaign_id) DO NOTHING
+            """, (campaign, server.name))
+            await conn.execute("""
+                UPDATE csar_campaign_state SET legacy_imported = true
+                WHERE server_name = %s
+            """, (server.name,))
+        return campaign
+
+    async def _is_legacy_owner(self, conn, server: Server, campaign: str) -> bool:
+        cursor = await conn.execute(
+            'SELECT legacy_owner FROM csar_campaign_state WHERE server_name = %s',
+            (server.name,)
+        )
+        row = await cursor.fetchone()
+        return bool(row and row[0] == campaign)
+
     async def _resolve_ucid(self, conn, server: Server, playername: str | None) -> str | None:
         # Reuse caller's connection so we don't nest pool acquisitions inside an open transaction.
         if not playername:
@@ -51,74 +88,140 @@ class CsarEventListener(EventListener["Csar"]):
         current_ids = [w['id'] for w in wounded]
         async with self.apool.connection() as conn:
             async with conn.transaction():
+                campaign = await self._select_campaign(conn, server, data)
+                legacy_owner = campaign is not None and await self._is_legacy_owner(conn, server, campaign)
                 for w in wounded:
                     playername = w.get('playername') or w.get('unitname')
                     ucid = await self._resolve_ucid(conn, server, playername)
-                    await conn.execute("""
-                        INSERT INTO csar_wounded
-                            (id, coalition, country, pos, coordinates, typename,
-                             unitname, playername, ucid, freq, voice, server_name)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                        ON CONFLICT (id, server_name) DO UPDATE SET
-                            coalition   = EXCLUDED.coalition,
-                            country     = EXCLUDED.country,
-                            pos         = EXCLUDED.pos,
-                            coordinates = EXCLUDED.coordinates,
-                            typename    = EXCLUDED.typename,
-                            unitname    = EXCLUDED.unitname,
-                            playername  = EXCLUDED.playername,
-                            ucid        = EXCLUDED.ucid,
-                            freq        = EXCLUDED.freq,
-                            voice       = EXCLUDED.voice
-                    """, (w['id'], w['coalition'], w['country'], json.dumps(w['pos']),
-                          w['coordinates'], w['typename'], w['unitname'], playername,
-                          ucid, w['freq'], w.get('voice'), server.name))
+                    base_params = (w['id'], w['coalition'], w['country'], json.dumps(w['pos']),
+                                   w['coordinates'], w['typename'], w['unitname'], playername,
+                                   ucid, w['freq'], w.get('voice'), server.name)
+                    if campaign is None:
+                        await conn.execute("""
+                            INSERT INTO csar_wounded
+                                (id, coalition, country, pos, coordinates, typename, unitname,
+                                 playername, ucid, freq, voice, server_name)
+                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                            ON CONFLICT (id, server_name) DO UPDATE SET
+                                coalition = EXCLUDED.coalition,
+                                country = EXCLUDED.country,
+                                pos = EXCLUDED.pos,
+                                coordinates = EXCLUDED.coordinates,
+                                typename = EXCLUDED.typename,
+                                unitname = EXCLUDED.unitname,
+                                playername = EXCLUDED.playername,
+                                ucid = EXCLUDED.ucid,
+                                freq = EXCLUDED.freq,
+                                voice = EXCLUDED.voice
+                        """, base_params)
+                    else:
+                        await conn.execute("""
+                            INSERT INTO csar_wounded_campaign
+                                (id, coalition, country, pos, coordinates, typename, unitname,
+                                 playername, ucid, freq, voice, server_name, campaign_id)
+                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                            ON CONFLICT (id, server_name, campaign_id) DO UPDATE SET
+                                coalition = EXCLUDED.coalition,
+                                country = EXCLUDED.country,
+                                pos = EXCLUDED.pos,
+                                coordinates = EXCLUDED.coordinates,
+                                typename = EXCLUDED.typename,
+                                unitname = EXCLUDED.unitname,
+                                playername = EXCLUDED.playername,
+                                ucid = EXCLUDED.ucid,
+                                freq = EXCLUDED.freq,
+                                voice = EXCLUDED.voice
+                        """, base_params + (campaign,))
+                    if legacy_owner:
+                        await conn.execute("""
+                            INSERT INTO csar_wounded
+                                (id, coalition, country, pos, coordinates, typename, unitname,
+                                 playername, ucid, freq, voice, server_name)
+                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                            ON CONFLICT (id, server_name) DO UPDATE SET
+                                coalition = EXCLUDED.coalition,
+                                country = EXCLUDED.country,
+                                pos = EXCLUDED.pos,
+                                coordinates = EXCLUDED.coordinates,
+                                typename = EXCLUDED.typename,
+                                unitname = EXCLUDED.unitname,
+                                playername = EXCLUDED.playername,
+                                ucid = EXCLUDED.ucid,
+                                freq = EXCLUDED.freq,
+                                voice = EXCLUDED.voice
+                        """, base_params)
                 if current_ids:
-                    await conn.execute("""
-                        DELETE FROM csar_wounded
-                        WHERE server_name = %s AND id <> ALL(%s)
-                    """, (server.name, current_ids))
+                    if campaign is None:
+                        await conn.execute("DELETE FROM csar_wounded WHERE server_name = %s AND id <> ALL(%s)",
+                                           (server.name, current_ids))
+                    else:
+                        await conn.execute("DELETE FROM csar_wounded_campaign WHERE server_name = %s AND campaign_id = %s AND id <> ALL(%s)",
+                                           (server.name, campaign, current_ids))
+                        if legacy_owner:
+                            await conn.execute("DELETE FROM csar_wounded WHERE server_name = %s AND id <> ALL(%s)",
+                                               (server.name, current_ids))
                 else:
-                    await conn.execute(
-                        'DELETE FROM csar_wounded WHERE server_name = %s',
-                        (server.name,))
+                    if campaign is None:
+                        await conn.execute('DELETE FROM csar_wounded WHERE server_name = %s', (server.name,))
+                    else:
+                        await conn.execute('DELETE FROM csar_wounded_campaign WHERE server_name = %s AND campaign_id = %s',
+                                           (server.name, campaign))
+                        if legacy_owner:
+                            await conn.execute('DELETE FROM csar_wounded WHERE server_name = %s', (server.name,))
         return data
 
     @event(name="csarGetPersistentData")
-    async def getPersistentData(self, server: Server, _data: dict):
+    async def getPersistentData(self, server: Server, data: dict):
         expire_after = self.plugin.expire_after
         async with self.apool.connection() as conn:
             async with conn.transaction():
+                campaign = await self._select_campaign(conn, server, data)
                 if expire_after:
-                    await conn.execute("""
-                        DELETE FROM csar_wounded
-                        WHERE server_name = %s
-                          AND datestamp < NOW() - %s::interval
-                    """, (server.name, expire_after))
+                    if campaign is None:
+                        await conn.execute("DELETE FROM csar_wounded WHERE server_name = %s AND datestamp < NOW() - %s::interval",
+                                           (server.name, expire_after))
+                    else:
+                        await conn.execute("DELETE FROM csar_wounded_campaign WHERE server_name = %s AND campaign_id = %s AND datestamp < NOW() - %s::interval",
+                                           (server.name, campaign, expire_after))
             async with conn.cursor(row_factory=dict_row) as cursor:
-                await cursor.execute("""
-                    SELECT DATE_PART('EPOCH', datestamp) AS time, id, coalition,
-                           country, pos, coordinates, typename, unitname,
-                           playername, freq, voice
-                    FROM csar_wounded
-                    WHERE server_name = %s
-                """, (server.name,))
+                if campaign is None:
+                    await cursor.execute("""
+                        SELECT DATE_PART('EPOCH', datestamp) AS time, id, coalition,
+                               country, pos, coordinates, typename, unitname,
+                               playername, freq, voice
+                        FROM csar_wounded WHERE server_name = %s
+                    """, (server.name,))
+                else:
+                    await cursor.execute("""
+                        SELECT DATE_PART('EPOCH', datestamp) AS time, id, coalition,
+                               country, pos, coordinates, typename, unitname,
+                               playername, freq, voice
+                        FROM csar_wounded_campaign
+                        WHERE server_name = %s AND campaign_id = %s
+                    """, (server.name, campaign))
                 rows = await cursor.fetchall()
 
         if not rows:
             self.log.debug("CSAR: no wounded pilots in DB for %s", server.name)
-            return
 
         # DCS-side handler can't ingest the whole list at once; chunk it.
         BATCH = 5
         for i in range(0, len(rows), BATCH):
             chunk = rows[i:i + BATCH]
-            await server.send_to_dcs({
+            message = {
                 'command': 'csarUpdatePersistentData',
-                'data': json.dumps(chunk)
-            })
+                'data': json.dumps(chunk),
+            }
+            if campaign is not None:
+                message['campaign'] = campaign
+            await server.send_to_dcs(message)
             if i + BATCH < len(rows):
                 await asyncio.sleep(1)
+        if campaign is not None:
+            await server.send_to_dcs({
+                'command': 'csarCampaignRestoreComplete',
+                'campaign': campaign
+            })
 
     @event(name="csarGetLives")
     async def csarGetLives(self, server: Server, _data: dict):

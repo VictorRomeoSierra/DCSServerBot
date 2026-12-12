@@ -21,7 +21,12 @@ end
 
 function dcsbot.csarUpdatePersistentData(json)
     log.write('DCSServerBot', log.DEBUG, 'CSAR: csarUpdatePersistentData() (commands.lua)')
-    local script = 'dcsbot._csarUpdatePersistentData(' .. basicSerialize(json.data) .. ')'
+    local script = 'dcsbot._csarUpdatePersistentData(' .. basicSerialize(json.data) .. ',' .. basicSerialize(json.campaign) .. ')'
+    net.dostring_in('mission', 'a_do_script(' .. basicSerialize(script) .. ')')
+end
+
+function dcsbot.csarCampaignRestoreComplete(json)
+    local script = 'dcsbot._csarCampaignRestoreComplete(' .. basicSerialize(json.campaign) .. ')'
     net.dostring_in('mission', 'a_do_script(' .. basicSerialize(script) .. ')')
 end
 

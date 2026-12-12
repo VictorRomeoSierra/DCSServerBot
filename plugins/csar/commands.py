@@ -23,6 +23,14 @@ class Csar(Plugin[CsarEventListener]):
             'UPDATE csar_wounded SET server_name = %s WHERE server_name = %s',
             (new_name, old_name)
         )
+        await conn.execute(
+            'UPDATE csar_wounded_campaign SET server_name = %s WHERE server_name = %s',
+            (new_name, old_name)
+        )
+        await conn.execute(
+            'UPDATE csar_campaign_state SET server_name = %s WHERE server_name = %s',
+            (new_name, old_name)
+        )
 
     async def _resolve_user(
         self, user: discord.Member | str | None, fallback: discord.Member
@@ -133,13 +141,27 @@ class Csar(Plugin[CsarEventListener]):
         default_allowance = int(self.lives.get('DEFAULT', 0))
         rows: list[dict] = []
         async with self.apool.connection() as conn:
-            cursor = await conn.execute("""
-                SELECT typename, COUNT(*) AS used
-                FROM csar_wounded
-                WHERE ucid = %s AND server_name = %s
-                GROUP BY typename
-                ORDER BY typename
-            """, (ucid, server_name))
+            campaign_cursor = await conn.execute(
+                'SELECT current_campaign FROM csar_campaign_state WHERE server_name = %s',
+                (server_name,)
+            )
+            campaign_row = await campaign_cursor.fetchone()
+            if campaign_row:
+                cursor = await conn.execute("""
+                    SELECT typename, COUNT(*) AS used
+                    FROM csar_wounded_campaign
+                    WHERE ucid = %s AND server_name = %s AND campaign_id = %s
+                    GROUP BY typename
+                    ORDER BY typename
+                """, (ucid, server_name, campaign_row[0]))
+            else:
+                cursor = await conn.execute("""
+                    SELECT typename, COUNT(*) AS used
+                    FROM csar_wounded
+                    WHERE ucid = %s AND server_name = %s
+                    GROUP BY typename
+                    ORDER BY typename
+                """, (ucid, server_name))
             for typename, used in await cursor.fetchall():
                 allowance = int(self.lives.get(typename, default_allowance))
                 remaining = max(0, allowance - int(used))
