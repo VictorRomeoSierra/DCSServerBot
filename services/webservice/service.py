@@ -482,8 +482,8 @@ class WebService(Service):
         except Exception:
             self.log.exception("WebService: the render warm-up failed; the first page will pay it.")
             return
-        self.log.info(f"WebService: render warm-up done — {parsed} schemas parsed, "
-                      f"{checked} notices checked, {templates} templates compiled in {seconds:.1f}s.")
+        self.log.debug(f"WebService: render warm-up done — {parsed} schemas parsed, "
+                       f"{checked} notices checked, {templates} templates compiled in {seconds:.1f}s.")
 
     async def _audit_scope_when_ready(self) -> None:
         """Run the per-server scope audit once the bot is READY.

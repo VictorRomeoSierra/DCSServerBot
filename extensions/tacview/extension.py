@@ -22,6 +22,12 @@ TACVIEW_PATTERN_MATCH = r'Successfully saved \[(?P<filename>.*?\.acmi)\]'
 #: seconds to wait for the host's first telemetry line before a recording is called a failure
 RECORDING_START_TIMEOUT = 10.0
 
+#: option names whose value is masked in the log line; the options dict still gets the real value
+SECRET_OPTIONS = frozenset({
+    'tacviewRealTimeTelemetryPassword',
+    'tacviewRemoteControlPassword',
+})
+
 __all__ = [
     "Tacview",
     "TACVIEW_DEFAULT_DIR"
@@ -190,7 +196,8 @@ class Tacview(InstallableExtension):
     def set_option(self, options: dict, name: str, value: Any, default: Any | None = None) -> bool:
         if options['Tacview'].get(name, default) != value:
             options['Tacview'][name] = value
-            self.log.info(f'  => {self.server.name}: Setting ["{name}"] = {value}')
+            logged = '***' if name in SECRET_OPTIONS else value
+            self.log.info(f'  => {self.server.name}: Setting ["{name}"] = {logged}')
             return True
         return False
 
@@ -522,6 +529,10 @@ class Tacview(InstallableExtension):
                 await outfile.writelines(lines)
         # load the configuration
         self.locals = self.load_config()
+        options = self.server.options['plugins']
+        if self.set_option(options, 'tacviewModuleEnabled', self.config.get('enabled', True)):
+            self.server.options['plugins'] = options
+        self.locals = options['Tacview']
         self.log.info(f"  => {self.name} {self.version} installed into instance {self.server.instance.name}.")
         return True
 

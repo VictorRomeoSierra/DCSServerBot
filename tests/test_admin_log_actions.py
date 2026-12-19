@@ -97,8 +97,15 @@ class FakeNode:
     def append(self, path: str, data: str) -> None:
         self.files[path] += data.encode()
 
+    @staticmethod
+    def _posix(path: str) -> str:
+        """The product builds paths with ``os.path.join``; on Windows those carry backslashes while
+        the in-memory keys here are POSIX-spelled, so normalise the separator before comparing."""
+        return path.replace("\\", "/")
+
     async def read_file_window(self, path: str, *, length: int, offset: int | None = None,
                                behind: int | None = None):
+        path = self._posix(path)
         self.reads.append(path)
         if path in self.unreadable:
             raise PermissionError(path)
@@ -116,6 +123,7 @@ class FakeNode:
         return bytes(data[start:end]), size, "identity"
 
     async def list_files(self, path: str, *, pattern: str | list[str] = "*"):
+        path = self._posix(path)
         patterns = [pattern] if isinstance(pattern, str) else list(pattern)
         self.listings.append((path, patterns))
         if path in self.unreadable:
@@ -236,7 +244,7 @@ def test_the_four_log_rows_are_declared(admin_rows):
     neither, so a forgotten keyword cannot leave a log open.
     """
     declared = {(row.method, row.path, row.action, row.risk, row.min_auth, row.mcp, row.owner)
-                for row in admin_rows}
+                for row in admin_rows if '/logs' in row.path}
     assert declared == {
         ("GET", "/servers/{server_name}/logs", "list_server_logs", Risk.PERSONAL, "", False, "admin"),
         ("GET", "/servers/{server_name}/logs/{file}", "read_server_log", Risk.PERSONAL, "", False, "admin"),

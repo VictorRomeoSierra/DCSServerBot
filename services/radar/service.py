@@ -29,6 +29,7 @@ import time
 
 from contextlib import suppress
 from dataclasses import dataclass, field
+from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Mapping
 
@@ -55,6 +56,7 @@ __all__ = [
     "DEFAULT_TYPE_NAMES",
     "IDLE",
     "LIVE",
+    "PAUSED",
     "RADAR_OFF",
     "TACVIEW_OFF",
     "OFFLINE",
@@ -106,6 +108,7 @@ LIVE = "live"
 UNREACHABLE = "unreachable"
 STALE = "stale"
 OFFLINE = "offline"
+PAUSED = "paused"
 CLOSED = "closed"
 IDLE = "idle"
 #: Two different switches read as the same silence on the page, and "tacview off" beside a server
@@ -600,6 +603,9 @@ class Reader:
             "g": [],
             "w": [],
         }
+        clock = self.clock_text()
+        if clock:
+            payload["clock"] = clock
         bases = aerodrome_payloads(store)
         if full:
             payload["u"] = [track_payload(track, trail=True,
@@ -625,6 +631,14 @@ class Reader:
                                 if object_id not in self._published_weapons]
         self._remember()
         return payload
+
+    def clock_text(self) -> str:
+        """The live mission clock from the telemetry time axis, or ``""`` before the first header."""
+        if self.header is None or getattr(self.header, "reference_time", None) is None:
+            return ""
+        offset = float(getattr(self.store, "last_offset", 0.0) or 0.0)
+        moment = self.header.reference_time + timedelta(seconds=round(offset))
+        return moment.strftime("%H:%M:%S")
 
     def _remember(self) -> None:
         """Record what this payload carried, so the next delta is measured against it."""
@@ -698,24 +712,25 @@ class RadarService(Service):
         offered = self._page_offered = page_offered(config_dir, "radar")
         if offered is False:
             self._idle = True
-            log.info("Radar: no enabled site offers the radar page - the service stays idle. "
-                     "Add 'radar' to a site's menu to turn the moving map on.")
+            log.debug("Radar: no enabled site offers the radar page - the service stays idle. "
+                      "Add 'radar' to a site's menu to turn the moving map on.")
             return
-        self._report()
-        utils.safe_start(self.schedule)
         if offered is None:
             # no site block here: this node cannot know the page is wanted, and a bake is gigabytes
             # of CPU spent on a guess. The reader still runs — a node that holds no site block is
             # still the node that reads its own telemetry.
-            log.info("Radar: %s, so the radar tiles are not baked at this start; the reader still "
-                     "reads telemetry until a site block offers the page.", site_gap(config_dir))
+            log.debug("Radar: %s, so the radar tiles are not baked at this start; the reader still "
+                      "reads telemetry until a site block offers the page.", site_gap(config_dir))
+            utils.safe_start(self.schedule)
             return
-        log.info("Radar: an enabled site offers the radar page - the reader starts.")
+        self._report()
+        utils.safe_start(self.schedule)
+        log.debug("Radar: an enabled site offers the radar page - the reader starts.")
         if not self._settings().get("auto_bake", True):
-            log.info("Radar: auto_bake is off in radar.yaml - the tiles are not baked at this start.")
+            log.debug("Radar: auto_bake is off in radar.yaml - the tiles are not baked at this start.")
             return
-        log.info("Radar: service starting - tiles root %s, auto_bake on. No services/radar.yaml "
-                 "is required; every value has a default.", self.tiles_root())
+        log.debug("Radar: service starting - tiles root %s, auto_bake on. No services/radar.yaml "
+                  "is required; every value has a default.", self.tiles_root())
         self._start_bake()
 
     def config_root(self) -> Path:
@@ -814,7 +829,7 @@ class RadarService(Service):
                         "no telemetry is read on this node.")
             return
         for name in configured:
-            log.info(f"Radar: reading telemetry of {name} when its server runs.")
+            log.debug(f"Radar: reading telemetry of {name} when its server runs.")
 
     # -- reconciliation ----------------------------------------------------- #
 
@@ -831,7 +846,7 @@ class RadarService(Service):
             self._start_bake()
         if not self._ticked:
             self._ticked = True
-            log.info("Radar: reconcile running.")
+            log.debug("Radar: reconcile running.")
         try:
             await self.reconcile()
         except Exception:
@@ -870,7 +885,7 @@ class RadarService(Service):
                 self._readers[name] = reader
             if not reader.running:
                 reader.start()
-                log.info(f"Radar: {name}: reading telemetry on {READER_HOST}:{target.port}.")
+                log.debug(f"Radar: {name}: reading telemetry on {READER_HOST}:{target.port}.")
         # an instance that is gone from this node keeps no reader at all
         for name in [key for key in self._readers if key not in instances]:
             reader = self._readers.pop(name)
@@ -890,6 +905,9 @@ class RadarService(Service):
             return IDLE
         server = getattr(instance, "server", None)
         if server is None or getattr(server, "status", None) != Status.RUNNING:
+            if (server is not None and getattr(server, "status", None) == Status.PAUSED
+                    and getattr(server, "current_mission", None) is not None):
+                return PAUSED
             return OFFLINE
         if not telemetry_enabled(telemetry_options(instance)):
             # the mission's own Tacview module / real-time telemetry switch is off
@@ -913,7 +931,7 @@ class RadarService(Service):
         if self._reasons.get(name) == reason:
             return
         self._reasons[name] = reason
-        log.info(f"Radar: {name}: no telemetry reader ({reason}).")
+        log.debug(f"Radar: {name}: no telemetry reader ({reason}).")
 
     def page_settings(self, server: Any = None) -> dict:
         """The effective ``radar.yaml`` settings for page-side reads: the ``viewers`` policy, the
@@ -942,6 +960,21 @@ class RadarService(Service):
             return empty_payload(self._reasons.get(reader_key(server), OFFLINE),
                                  keyframe=keyframe)
         return reader.snapshot(keyframe=keyframe)
+
+    def current_clock(self, server: Any = None) -> str:
+        """The telemetry clock of *server*'s current picture, or ``""`` when there is none yet."""
+        if server is None:
+            return ""
+        key = reader_key(server)
+        reader = self._readers.get(key)
+        if reader is not None:
+            clock = reader.clock_text()
+            if clock:
+                return clock
+        held = self._frames.get(key)
+        if held is not None:
+            return str((getattr(held, "payload", None) or {}).get("clock") or "")
+        return ""
 
     # -- publishing --------------------------------------------------------- #
 
