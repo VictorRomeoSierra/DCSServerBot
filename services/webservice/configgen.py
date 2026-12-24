@@ -39,6 +39,10 @@ schema construct       control
 ``required: true``     marked required — the operator must supply it
 ``nullable: false``    a blank is refused, not defaulted (no marker)
 ``default:``           prefilled; shown as the field's default
+``name: 'x'``          the SECTION the field is drawn in on a scoped page (optional):
+                       fields with the same name share one collapsible section
+``class: 'index'``     on the ``map`` that holds those fields: list its sections in an index
+                       beside them (optional)
 ====================  ===========================================================
 
 SPREAD OVER ``include``
@@ -83,7 +87,7 @@ from __future__ import annotations
 
 import hashlib
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -104,7 +108,7 @@ __all__ = [
     "value_at", "collect_current", "apply_form", "read_document", "find_field",
     "flatten", "element_leaves", "form_leaves", "rows_for", "custom_entries", "regex_value",
     "relative_name", "scopes", "alternatives", "SECTION_LABEL", "section_state", "view_id",
-    "BLOCK_KINDS", "is_mandatory", "field_set", "field_shown", "hidden_options", "visibility",
+    "BLOCK_KINDS", "grouped", "is_mandatory", "field_set", "field_shown", "hidden_options", "visibility",
     "encode_path", "decode_path", "REMOVED_COMPANION", "REMOVE_ACK_COMPANION",
 ]
 
@@ -281,6 +285,11 @@ class Field:
     #: the schema's ``example:`` value: shown as the control's PLACEHOLDER while the field is empty,
     #: never as a value (it is an illustration, not a default, and never translated).
     example: Any = None
+    #: the title of the SECTION a scoped page draws this field in (the rule's ``name:``, a pykwalify
+    #: keyword that validates nothing), translated like :attr:`desc`. Empty: the field has no section.
+    group: str = ""
+    #: TRUE when the map holding this field asks for an INDEX of its sections (``class: 'index'``)
+    indexed: bool = False
     #: the BASENAME of the OTHER file that declared the included partial — the page marks a fieldset
     #: with it. ``None`` when the partial was declared in the primary file (nothing to mark).
     include_source: str | None = None
@@ -693,6 +702,13 @@ def _children_from_mapping(mapping: dict, partials: dict, included_files: dict, 
     return tuple(children)
 
 
+def _indexed(rule: dict, children: tuple) -> tuple:
+    """*children*, marked when the map *rule* that holds them asks for an index (``class: 'index'``)."""
+    if rule.get("class") != "index":
+        return children
+    return tuple(replace(child, indexed=True) for child in children)
+
+
 def _field(key: str, rule: Any, partials: dict, included_files: dict, path: tuple, *,
            regex: str | None = None, _seen: tuple = ()) -> Field:
     """One control, built from one (resolved) rule.
@@ -723,6 +739,7 @@ def _field(key: str, rule: Any, partials: dict, included_files: dict, path: tupl
         validate_on_save=validate,
         include=include,
         desc="" if desc is None else str(desc), example=example,
+        group=str(rule.get("name") or ""),
         include_source=included_files.get(include) if include else None,
         include_cycle=cycle,
     )
@@ -730,8 +747,8 @@ def _field(key: str, rule: Any, partials: dict, included_files: dict, path: tupl
     if type_ == "map":
         mapping = rule.get("mapping") or {}
         if mapping:
-            return Field(kind=KIND_MAP,
-                         children=_children_from_mapping(mapping, partials, included_files, path, seen),
+            children = _indexed(rule, _children_from_mapping(mapping, partials, included_files, path, seen))
+            return Field(kind=KIND_MAP, children=children,
                          kind_label=KIND_LABELS[KIND_MAP], **common)
         # a map with no ``mapping`` (a ``func`` that shapes it, or an empty map): the generator cannot
         # invent its keys — it is an editable value flagged "validate on save", never a guess.
@@ -820,8 +837,8 @@ def describe(schema: Schema) -> Field:
     root, seen, _cycle = _resolve_chain(schema.root, schema.partials, ())
     if root.get("type") == "map" and root.get("mapping"):
         return Field(key="", kind=KIND_MAP, path=(),
-                     children=_children_from_mapping(root["mapping"], schema.partials,
-                                                     schema.included_files, (), seen),
+                     children=_indexed(root, _children_from_mapping(root["mapping"], schema.partials,
+                                                                    schema.included_files, (), seen)),
                      kind_label=KIND_LABELS[KIND_MAP])
     return _field("", root, schema.partials, schema.included_files, (), _seen=seen)
 
@@ -1224,6 +1241,32 @@ def visibility(tree: Field, container: Field, document: Any) -> dict:
     return {"picks": picks, "hidden": frozenset(hidden), "removable": frozenset(removable)}
 
 
+def grouped(fields, hidden, options) -> list[dict]:
+    """The SECTIONS of one scope's body: ``{title, fields, options}``, in order of first appearance.
+
+    A schema puts a field in a section with ``name:`` (:attr:`Field.group`). ``fields`` are the ones to
+    draw, ``options`` the section's own ``+ Add`` choices (*options* is the body's
+    :func:`hidden_options`). Under an empty title, the fields without a section come first and their
+    ``+ Add`` choices last, where the flat list has them. A schema that names no section returns ``[]``: the page then draws its one flat list, unchanged.
+    """
+    if not any(leaf.group for leaf in fields):
+        return []
+    sections: dict[str, dict] = {"": {"title": "", "fields": [], "options": []}}
+    owner: dict[str, str] = {}
+    for leaf in fields:
+        section = sections.setdefault(leaf.group, {"title": leaf.group, "fields": [], "options": []})
+        owner[view_id(leaf)] = leaf.group
+        if view_id(leaf) not in hidden:
+            section["fields"].append(leaf)
+    for option in options:
+        # an ``any_of`` choice carries its field's id plus its own block name (see hidden_options)
+        group = owner.get(option["id"], owner.get(option["id"].rpartition(_VIEW_ID_SEP)[0], ""))
+        sections[group]["options"].append(option)
+    sections["\0"] = {"title": "", "fields": [], "options": sections[""]["options"]}
+    sections[""]["options"] = []
+    return [section for section in sections.values() if section["fields"] or section["options"]]
+
+
 #: The companion a form posts to name the fields/blocks the operator REMOVED — newline-joined ENCODED
 #: paths (:func:`encode_path`). REMOVAL IS ALWAYS EXPLICIT: a field the form merely does not state is
 #: "unchanged", NEVER a deletion, so the only way a save takes a value away is the operator naming it
@@ -1314,11 +1357,11 @@ def _path_missing(document: Any, tokens: tuple) -> bool:
 def collect_current(tree: Field, document: Any) -> dict[str, Any]:
     """``{field.name: current value}`` for every leaf — what the template prefills from."""
     values: dict[str, Any] = {}
-    for field in leaves(tree):
-        if field.kind == KIND_LIST:
-            values[field.name] = value_at(document, field.path) or []
+    for leaf in leaves(tree):
+        if leaf.kind == KIND_LIST:
+            values[leaf.name] = value_at(document, leaf.path) or []
         else:
-            values[field.name] = value_at(document, field.path)
+            values[leaf.name] = value_at(document, leaf.path)
     return values
 
 
@@ -1647,23 +1690,23 @@ def _custom_entry_context(tree: Field, stated: dict[str, list[str]]) -> list[tup
             for key in new_keys:
                 if key not in named:
                     raise UnknownFieldError(name)
-        for field in containers:
-            allowed = set(field.alternatives) if field.alternatives else None
+        for item in containers:
+            allowed = set(item.alternatives) if item.alternatives else None
             own_rendered = ([token for token in rendered if token in allowed]
                             if shared and allowed is not None else rendered)
             own_new = ([key for key in new_keys if key in allowed]
                        if shared and allowed is not None else new_keys)
-            entry_covered = (frozenset(encode_token(key) for key in _literal_sibling_keys(tree, field))
+            entry_covered = (frozenset(encode_token(key) for key in _literal_sibling_keys(tree, item))
                              if shared else covered)
             # A FIXED-ALTERNATIVE container accepts ONLY its schema-named sections as new keys: the page
             # offers exactly those, so a posted key outside the list is forged or stale and is REFUSED
             # (nothing written) rather than adding a key the schema does not name.
-            if field.alternatives:
-                permitted = set(field.alternatives)
+            if item.alternatives:
+                permitted = set(item.alternatives)
                 for key in own_new:
                     if key not in permitted:
                         raise UnknownFieldError(name)
-            out.append((field, own_rendered, surviving, own_new, entry_covered, base))
+            out.append((item, own_rendered, surviving, own_new, entry_covered, base))
     return out
 
 
@@ -1696,12 +1739,12 @@ def _delete_removed_custom_entries(document: Any, context: list[tuple]) -> None:
     top-level regex) is never an operator entry, so a forged or stale ``__entries`` naming one deletes
     NOTHING. The client's list is INTERSECTED with what the schema says is deletable, never trusted.
     """
-    for field, rendered, surviving, new_keys, covered, base in context:
+    for container, rendered, surviving, new_keys, covered, base in context:
         parent = value_at(document, base)
         if not isinstance(parent, dict):
             continue
         recreated = {encode_token(key) for key in new_keys}
-        allowed = {encode_token(name) for name in field.alternatives} if field.alternatives else None
+        allowed = {encode_token(name) for name in container.alternatives} if container.alternatives else None
         for encoded in rendered:
             if encoded in covered:
                 continue                # the schema covers this key by NAME — never an operator entry

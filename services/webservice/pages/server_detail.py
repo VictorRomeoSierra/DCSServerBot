@@ -1524,7 +1524,6 @@ def add_log_window_route(router: APIRouter) -> APIRouter:
                                      "An offset or a behind position is required."))},
                                 status_code=400)
         server = dashboard_page.scoped_server(request, name)
-        server_name = readmodels.text(attr(server, "name", None)) or name
         node_name = readmodels.text(attr(attr(server, "node", None), "name", None))
         events = readmodels.text(which) == dcs_log.EVENTS_WHICH
         node = _reachable_log_node(request, server)
@@ -2375,9 +2374,10 @@ def scheduler_file(request: Request):
     file is a miss here rather than a 404 raised into the tab.
     """
     try:
-        return settings_page.resolve_file(request, SCHEDULER_FILE_KIND, SCHEDULER_FILE_NAME)
+        entry = settings_page.resolve_file(request, SCHEDULER_FILE_KIND, SCHEDULER_FILE_NAME)
     except HTTPException:
         return None
+    return entry if entry.path.is_file() else None
 
 
 def scheduler_hints_url(server_name: str, *, shared: bool = False) -> str:

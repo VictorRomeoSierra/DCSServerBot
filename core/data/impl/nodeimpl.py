@@ -493,10 +493,10 @@ class NodeImpl(Node):
                         suffix = f' ({state.pinned})' if state.pinned else ''
                         self.log.info(f'- Pinned version detected{suffix}.')
                     elif state.branch == 'development':
-                        self.log.info(f'- Development version detected.')
+                        self.log.info('- Development version detected.')
             except git.InvalidGitRepositoryError:
                 if os.path.isdir('.git'):
-                    self.log.warning(f'- Your installation is corrupt. Run repair.cmd.')
+                    self.log.warning('- Your installation is corrupt. Run repair.cmd.')
                 else:
                     raise ImportError
 
@@ -990,15 +990,23 @@ class NodeImpl(Node):
         for server_name, instances in duplicates.items():
             self.log.warning("Duplicate server \"{}\" defined in instance {}!".format(
                 server_name, ', '.join(instances)))
-        # remove all (old) instances before node start to avoid duplicates
-        async with self.apool.connection() as conn:
-            await conn.execute("""
-                DELETE FROM instances WHERE node = %s
-            """, (self.name,))
-        # initialize the nodes
+        # remove stale instances before node start to avoid duplicates
         config_file = os.path.join(self.config_dir, 'nodes.yaml')
+        instance_configs = self.locals.pop('instances', {})
+        # rows of instances absent from this node's nodes.yaml block are deleted; rows of
+        # configured instances keep their stored server_name across the boot
+        async with self.apool.connection() as conn:
+            if instance_configs:
+                await conn.execute("""
+                    DELETE FROM instances WHERE node = %s AND instance <> ALL(%s)
+                """, (self.name, list(instance_configs)))
+            else:
+                await conn.execute("""
+                    DELETE FROM instances WHERE node = %s
+                """, (self.name,))
+        # initialize the nodes
         initialized: list[Instance] = []
-        for _name, _element in self.locals.pop('instances', {}).items():
+        for _name, _element in instance_configs.items():
             try:
                 instance = self.instances[_name] = DataObjectFactory().new(InstanceImpl, node=self, name=_name, locals=_element)
                 initialized.append(instance)
@@ -1992,7 +2000,7 @@ class NodeImpl(Node):
                                 await lock_conn.execute("SELECT pg_advisory_unlock(%s)", (lock_key,))
                             await lock_conn.execute("DELETE FROM cluster WHERE guild_id = %s", (self.guild_id,))
                         elif not master:
-                            self.log.critical(f"No Master found, waiting ...")
+                            self.log.critical("No Master found, waiting ...")
                         elif not await is_node_alive(master, config.get('heartbeat', 30)):
                             self.log.critical(f"Master node {master} is not alive, waiting ...")
                         return False
