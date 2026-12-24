@@ -42,7 +42,7 @@ from test_webui_settings_node_scope import _csrf, _revision
 #: the two EXHAUSTIVE schema sets (the same lists the sibling card pins).
 NODE_EXTENSIONS = ["Lardoon", "LotAtc", "Olympus", "RealWeather", "SkyEye", "Sneaker", "SRS", "Tacview"]
 INSTANCE_EXTENSIONS = ["DKS", "DSMC", "Foothold", "GitHub", "gRPC", "HoundTTS", "Lardoon", "LogAnalyser",
-                       "LotAtc", "MizEdit", "ModManager", "Olympus", "Persistence", "Pretense",
+                       "LotAtc", "MizEdit", "ModManager", "ModUpdater", "Olympus", "Persistence", "Pretense",
                        "RealWeather", "SkyEye", "Sneaker", "SRS", "Tacview", "Trackfile", "VoiceChat"]
 #: THE NODE-WIDE SET — the union of the two schema sets (every node name is also an
 #: instance name, so it IS the instance set; the union is written explicitly so the test states the rule).

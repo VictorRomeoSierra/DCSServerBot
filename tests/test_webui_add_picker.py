@@ -40,7 +40,7 @@ from test_webui_settings_node_scope import _csrf, _revision
 #: The two EXHAUSTIVE schema sets (the same lists the sibling cards pin).
 NODE_EXTENSIONS = ["Lardoon", "LotAtc", "Olympus", "RealWeather", "SkyEye", "Sneaker", "SRS", "Tacview"]
 INSTANCE_EXTENSIONS = ["DKS", "DSMC", "Foothold", "GitHub", "gRPC", "HoundTTS", "Lardoon", "LogAnalyser",
-                       "LotAtc", "MizEdit", "ModManager", "Olympus", "Persistence", "Pretense",
+                       "LotAtc", "MizEdit", "ModManager", "ModUpdater", "Olympus", "Persistence", "Pretense",
                        "RealWeather", "SkyEye", "Sneaker", "SRS", "Tacview", "Trackfile", "VoiceChat"]
 #: THE NODE-WIDE SET: the node schema's names PLUS the instance schema's — the operator's
 #: decision, so an instance-scoped extension (LogAnalyser) can be set once for every instance. Every

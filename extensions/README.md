@@ -517,6 +517,7 @@ class WeatherInjector(Extension):
 | **HoundTTS**    | `InstallableExtension` | ATIS / automated voice radio broadcast integration.                                         |
 | **Lardoon**     | `InstallableExtension` | Tactical data capture and SQLite telemetry recording.                                       |
 | **SkyEye**      | `InstallableExtension` | Automated AWACS / GCI bot integration.                                                      |
+| **ModUpdater**  | `Extension`            | Keeps aircraft mods on the latest GitHub release, installing at server start.               |
 | **VoiceChat**   | `Extension`            | DCS native Voice Chat configuration and port management.                                    |
 
 ---

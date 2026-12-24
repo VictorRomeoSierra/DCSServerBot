@@ -94,6 +94,7 @@ that server's resources.
 | LotAtc | GCI and ATC extension for DCS World |
 | MizEdit | Change *anything* in your missions on load |
 | ModManager | Display mods in your mission |
+| ModUpdater | Keep aircraft mods on the latest GitHub release |
 | Olympus | Real-time control of missions through a web interface |
 | Persistence | Simple date and time persistence for missions |
 | Pretense | Dynamic campaign framework by Dzsek |

@@ -1,0 +1,78 @@
+schema;modupdater_schema:
+  type: map
+  nullable: false
+  mapping:
+    enabled:
+      type: bool
+      nullable: false
+      desc: Whether the aircraft mods of this server are kept up to date.
+      example: "true"
+    minutes:
+      type: int
+      nullable: false
+      range: {min: 5}
+      desc: Minutes between two checks for new releases.
+      example: "60"
+    cache:
+      type: str
+      nullable: false
+      range: {min: 1}
+      desc: Folder the downloaded zips are kept in.
+      example: "%USERPROFILE%\\Documents\\ModUpdater"
+    keep:
+      type: int
+      nullable: false
+      range: {min: 1}
+      desc: How many zips are kept per mod, including the current one.
+      example: "2"
+    mods:
+      type: map
+      nullable: false
+      desc: The mods to keep up to date, by name.
+      example: |
+        AH-6L:
+          repo: NettoZer0/AH-6L
+      mapping:
+        regex;(.+):
+          type: map
+          nullable: false
+          mapping:
+            enabled:
+              type: bool
+              nullable: false
+              desc: Whether this mod is kept up to date.
+              example: "true"
+            repo:
+              type: str
+              required: true
+              nullable: false
+              range: {min: 3}
+              desc: Public GitHub repository with the releases.
+              example: "NettoZer0/AH-6L"
+            asset:
+              type: str
+              nullable: false
+              range: {min: 1}
+              desc: Pattern (regular expression) that matches exactly one zip of each release.
+              example: "^AH-6L-v.*[.]zip$"
+            paths:
+              type: seq
+              nullable: false
+              desc: What the mod owns below Saved Games. The first entry is the aircraft folder.
+              example: |
+                - Mods/aircraft/AH-6L
+              sequence:
+                - type: str
+                  nullable: false
+            version:
+              type: str
+              nullable: false
+              range: {min: 1}
+              desc: Stay on this version, or latest. Always put it in quotes.
+              example: "0.4.0"
+            delay_hours:
+              type: number
+              nullable: false
+              range: {min: 0}
+              desc: Wait this many hours after a release before using it.
+              example: "48"

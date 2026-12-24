@@ -44,6 +44,8 @@ schema;instance_extensions_schema:
       include: 'mizedit_schema'
     ModManager:
       include: 'modmanager_schema'
+    ModUpdater:
+      include: 'modupdater_schema'
     Olympus:
       include: 'instance_olympus_schema'
     Persistence:
