@@ -19,6 +19,8 @@ __all__ = ["ModUpdater"]
 MAX_DOWNLOAD_BYTES = 4 * 1024 ** 3
 #: give up on a download when nothing arrives for this long. There is no limit on the total time.
 STALL_SECONDS = 120
+#: name of the GitHub token in the bot's secret store. It is only sent for mods marked as private.
+TOKEN_KEY = "modupdater_github"
 
 
 class ModUpdater(Extension):
@@ -105,9 +107,22 @@ class ModUpdater(Extension):
         return aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=None, connect=30, sock_read=STALL_SECONDS),
                                      raise_for_status=True)
 
+    def _headers(self, spec: ModSpec, accept: str) -> dict[str, str]:
+        headers = {"Accept": accept}
+        if spec.private:
+            try:
+                token = utils.get_password(TOKEN_KEY, self.node.config_dir).strip()
+            except ValueError:
+                token = ""
+            if not token:
+                raise ModError(f"{spec.name}: {spec.repo} is private, but there is no GitHub token named {TOKEN_KEY} "
+                               f"on this node")
+            headers["Authorization"] = f"Bearer {token}"
+        return headers
+
     async def _releases(self, session: aiohttp.ClientSession, spec: ModSpec) -> list[dict]:
         url = f"https://api.github.com/repos/{spec.repo}/releases?per_page=50"
-        async with session.get(url, headers={"Accept": "application/vnd.github+json"},
+        async with session.get(url, headers=self._headers(spec, "application/vnd.github+json"),
                                proxy=self.node.proxy, proxy_auth=self.node.proxy_auth) as response:
             return await response.json()
 
@@ -127,7 +142,9 @@ class ModUpdater(Extension):
         try:
             received = 0
             with open(part, "wb") as file:
-                async with session.get(release.url, proxy=self.node.proxy,
+                # GitHub redirects to its file server; aiohttp doesn't pass the token on to another host
+                async with session.get(release.url, headers=self._headers(spec, "application/octet-stream"),
+                                       proxy=self.node.proxy,
                                        proxy_auth=self.node.proxy_auth) as response:
                     async for chunk in response.content.iter_chunked(1024 * 1024):
                         received += len(chunk)
@@ -179,7 +196,11 @@ class ModUpdater(Extension):
                     except ModError as ex:
                         await self._report(spec.name, str(ex))
                     except aiohttp.ClientResponseError as ex:
-                        if ex.status == 404:
+                        if spec.private and ex.status in (401, 403, 404):
+                            await self._report(spec.name, f"{spec.name}: GitHub answered {ex.status} for the private "
+                                                          f"repository {spec.repo}. The token may have expired, or it "
+                                                          f"can't read this repository.")
+                        elif ex.status == 404:
                             await self._report(spec.name, f"{spec.name}: GitHub doesn't show a public repository or "
                                                           f"file for {spec.repo}")
                         else:

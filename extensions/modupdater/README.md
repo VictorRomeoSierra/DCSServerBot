@@ -41,7 +41,8 @@ MyNode:
 
 | Option        | Meaning                                                                                                     |
 |---------------|-------------------------------------------------------------------------------------------------------------|
-| `repo`        | The GitHub repository with the releases. It has to be public.                                               |
+| `repo`        | The GitHub repository with the releases.                                                                    |
+| `private`     | Set it to `true` for a private repository, see below. Default: `false`.                                     |
 | `asset`       | Regular expression that matches exactly one file of each release. Default: any `.zip`.                      |
 | `paths`       | What the mod owns in Saved Games, the aircraft folder first. Default: `Mods/aircraft/<name>`. Allowed are single items below `Mods/aircraft`, `Mods/tech`, `Mods/Services` and `Scripts/Hooks`. |
 | `version`     | Stay on this version, for example `"0.4.0"`. Always use quotes, otherwise YAML reads `1.40` as `1.4`.        |
@@ -55,6 +56,23 @@ Restart DCSServerBot after changing the configuration.
 
 > [!NOTE]
 > Don't manage the same mod with the ModManager service.
+
+## Private repositories
+DCSServerBot needs a GitHub token to read a private repository:
+1. In GitHub, create a fine-grained personal access token. The owner has to be the account the repository belongs to.
+   Select only the repositories you need and give it one permission: `Contents`, read-only.
+2. Store it on each node that uses the mod. Run this in the DCSServerBot folder with the bot's Python; it asks for the
+   token without showing it:
+   ```
+   python -c "import getpass; from core.utils.os import set_password; set_password('modupdater_github', getpass.getpass('Token: '))"
+   ```
+3. Set `private: true` for the mod.
+
+There is one token per node. It is only sent for mods marked as `private`. Never put it in `nodes.yaml`. When it expires,
+your admins get a message in Discord; store a new one the same way. No restart is needed.
+
+> [!NOTE]
+> Your players can't download from a private repository. Make sure they get the same version another way.
 
 ## Going back to an older version
 Set `version` to the version you want, restart DCSServerBot and wait for the message that it is ready. Then restart the

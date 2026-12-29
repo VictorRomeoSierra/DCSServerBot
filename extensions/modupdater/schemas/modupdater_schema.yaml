@@ -47,8 +47,13 @@ schema;modupdater_schema:
               required: true
               nullable: false
               range: {min: 3}
-              desc: Public GitHub repository with the releases.
+              desc: GitHub repository with the releases.
               example: "NettoZer0/AH-6L"
+            private:
+              type: bool
+              nullable: false
+              desc: Whether the repository is private. Needs a GitHub token in the bot's secret store.
+              example: "false"
             asset:
               type: str
               nullable: false

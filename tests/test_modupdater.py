@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from core import Status
+from core import Status, utils
 from extensions.modupdater.extension import ModUpdater
 from extensions.modupdater.updater import ModError, ModSpec, ModStore, parse_version, select_release
 
@@ -37,7 +37,7 @@ def _zip(version="0.4.0", prefix="AH-6L/", extra: dict | None = None) -> bytes:
 def _release(tag="ah-6l-v.0.4.0", data=b"", published=NOW, **extra) -> dict:
     return {"tag_name": tag, "published_at": published.isoformat().replace("+00:00", "Z"), "assets": [
         {"name": "AH-6L.zip", "size": len(data), "digest": "sha256:" + hashlib.sha256(data).hexdigest(),
-         "browser_download_url": "https://example.invalid/" + tag},
+         "browser_download_url": "https://example.invalid/" + tag, "url": "https://api.invalid/" + tag},
         {"name": "AH-6L.zip.sha256", "size": 1, "browser_download_url": "https://example.invalid/sum"}]} | extra
 
 
@@ -220,6 +220,18 @@ def test_same_version_copied_in_by_hand_is_left_alone(tmp_path):
     home = tmp_path / "home"
     _install_by_hand(home, "0.4.0")
     assert not ModStore(home).needs(_spec(), select_release(_spec(), [_release("v0.4.0")], NOW))
+
+
+@pytest.mark.parametrize("entry, expected", [
+    ('shortName="A-1H",version="0.200.1",state="installed",', (0, 200, 1)),
+    ('\tversion\t\t = "2.260207",', (2, 260207)),
+    ('-- version = "9.9.9"\nname = "x", -- version = "8.8.8"\nversion = "1.2.3"', (1, 2, 3)),
+    ('min_version = "9.9.9", dcs.version = "8.8.8"', None),
+])
+def test_version_in_entry_lua(tmp_path, entry, expected):
+    folder = _install_by_hand(tmp_path / "home")
+    (folder / "entry.lua").write_text(entry)
+    assert ModStore(tmp_path / "home").installed(_spec()) == expected
 
 
 # --- the extension ----------------------------------------------------------------------------------
@@ -448,3 +460,64 @@ def test_only_the_configured_number_of_zips_is_kept(tmp_path, monkeypatch):
 
     asyncio.run(run())
     assert sorted(x.name for x in (tmp_path / "cache" / "AH-6L").iterdir()) == ["0.2.0.zip", "0.3.0.zip"]
+
+
+@pytest.mark.parametrize("private", [True, False])
+def test_the_token_goes_to_github_only_and_only_for_private_mods(tmp_path, monkeypatch, private):
+    """Two real servers: the API redirects the download to another host, which must not see the token."""
+    from aiohttp import web
+    from aiohttp.test_utils import TestServer
+    world = _World(tmp_path, monkeypatch, {})
+    monkeypatch.undo()
+    monkeypatch.setattr(ModUpdater, "bot", world.bot)
+    config_dir = str(tmp_path / "config")
+    utils.set_password("modupdater_github", "s3cret\n", config_dir)
+    world.ext.node = SimpleNamespace(proxy=None, proxy_auth=None, config_dir=config_dir)
+    data, seen = _zip(), {}
+    spec = _spec(private=private)
+
+    async def run():
+        async def file(request):
+            seen["file"] = request.headers.get("Authorization")
+            return web.Response(body=data)
+
+        async def api(request):
+            seen["api"] = request.headers.get("Authorization"), request.headers["Accept"]
+            raise web.HTTPFound(files.make_url("/signed"))
+
+        file_app, api_app = web.Application(), web.Application()
+        file_app.router.add_get("/signed", file)
+        api_app.router.add_get("/asset", api)
+        async with TestServer(file_app) as files, TestServer(api_app) as github:
+            answer = _release("v0.4.0", data)
+            answer["assets"][0]["url" if private else "browser_download_url"] = str(github.make_url("/asset"))
+            async with world.ext._session() as session:
+                return await world.ext._fetch(session, spec, select_release(spec, [answer], NOW))
+
+    assert asyncio.run(run()).read_bytes() == data
+    assert seen == {"api": ("Bearer s3cret" if private else None, "application/octet-stream"), "file": None}
+
+
+def test_private_mod_without_a_token_is_reported(tmp_path, monkeypatch):
+    world = _World(tmp_path, monkeypatch, {})
+    world.ext.node.config_dir = str(tmp_path / "config")
+    with pytest.raises(ModError, match="no GitHub token"):
+        world.ext._headers(_spec(private=True), "x")
+
+
+@pytest.mark.parametrize("status, messages", [(401, 1), (403, 1), (404, 1), (500, 0)])
+def test_a_refused_token_is_reported_once(tmp_path, monkeypatch, status, messages):
+    import aiohttp
+    world = _World(tmp_path, monkeypatch, {"AH-6L": MODS["AH-6L"] | {"private": True}})
+
+    async def refuse(*_):
+        raise aiohttp.ClientResponseError(SimpleNamespace(real_url="x"), (), status=status, message="no")
+
+    monkeypatch.setattr(ModUpdater, "_releases", refuse)
+
+    async def run():
+        await world.ext.check()
+        await world.ext.check()
+
+    asyncio.run(run())
+    assert len(world.bot.messages) == messages

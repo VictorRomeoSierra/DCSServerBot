@@ -32,7 +32,8 @@ MAX_UNPACKED_BYTES = 12 * 1024 ** 3
 _ALLOWED_ROOTS = (("mods", "aircraft"), ("mods", "tech"), ("mods", "services"), ("scripts", "hooks"))
 
 _VERSION = re.compile(r"\d+(?:\.\d+)+")
-_ENTRY_VERSION = re.compile(r"""^\s*version\s*=\s*["']([^"']*)["']""", re.MULTILINE)
+# anywhere on a line, because some mods write several fields on one, but not in a comment
+_ENTRY_VERSION = re.compile(r"""^(?:(?!--).)*?(?<![\w.])version\s*=\s*["']([^"']*)["']""", re.MULTILINE)
 _REPO = re.compile(r"^(?:https?://github\.com/)?([\w.-]+)/([\w.-]+?)(?:\.git)?/?$", re.IGNORECASE)
 _SAFE_NAME = re.compile(r"^[\w][\w .-]*$")
 
@@ -83,6 +84,7 @@ class ModSpec:
     paths: tuple[PurePosixPath, ...]
     pinned: tuple[int, ...] | None = None
     delay: timedelta = timedelta(0)
+    private: bool = False
 
     @classmethod
     def from_config(cls, name: str, config: dict[str, Any]) -> "ModSpec":
@@ -105,7 +107,7 @@ class ModSpec:
             if not pinned:
                 raise ModError(f"{name}: version has to look like \"1.2.3\" or be \"latest\"")
         return cls(name, f"{match[1]}/{match[2]}", asset, paths, pinned,
-                   timedelta(hours=float(config.get("delay_hours") or 0)))
+                   timedelta(hours=float(config.get("delay_hours") or 0)), bool(config.get("private")))
 
     @staticmethod
     def _owned_path(name: str, value: object) -> PurePosixPath:
@@ -151,7 +153,9 @@ def select_release(spec: ModSpec, releases: Iterable[dict], now: datetime | None
         raise ModError(f"{spec.name}: release {release['tag_name']} has {len(assets)} files matching "
                        f"{spec.asset.pattern!r}, expected 1")
     digest = assets[0].get("digest") or ""
-    return Release(version, release["tag_name"], assets[0]["name"], assets[0]["browser_download_url"],
+    # a token isn't accepted by the browser address, only by the API's address of the same file
+    url = assets[0]["url" if spec.private else "browser_download_url"]
+    return Release(version, release["tag_name"], assets[0]["name"], url,
                    int(assets[0]["size"]), digest[7:].lower() if digest.startswith("sha256:") else None, published)
 
 
