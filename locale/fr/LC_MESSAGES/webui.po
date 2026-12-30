@@ -7,6 +7,30 @@ msgstr ""
 "Language: fr\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
+msgid "Incident %(id)s"
+msgstr "Incident %(id)s"
+
+msgid "Incident not found."
+msgstr "Incident introuvable."
+
+msgid "Spawned units"
+msgstr "Unités apparues"
+
+msgid "Category"
+msgstr "Catégorie"
+
+msgid "Unit names"
+msgstr "Noms des unités"
+
+msgid "Detector"
+msgstr "Détecteur"
+
+msgid "Logged"
+msgstr "Enregistré"
+
+msgid "No spawned unit is recorded in this incident's payload."
+msgstr "Aucune unité apparue n'est enregistrée dans la charge de cet incident."
+
 msgid "%(count)s player known"
 msgid_plural "%(count)s players known"
 msgstr[0] "%(count)s joueur connu"
@@ -17,8 +41,20 @@ msgid_plural "%(count)s DGSA bans hidden"
 msgstr[0] "%(count)s bannissement DGSA masqué"
 msgstr[1] "%(count)s bannissements DGSA masqués"
 
+msgid "%(start)s → %(end)s"
+msgstr "%(start)s → %(end)s"
+
+msgid "Clip not found."
+msgstr "Clip introuvable."
+
 msgid "Dashboard"
 msgstr "Tableau de bord"
+
+msgid "No Tacview clip is stored for this finding."
+msgstr "Aucun clip Tacview n'est enregistré pour ce constat."
+
+msgid "Recording %(recording)s"
+msgstr "Enregistrement %(recording)s"
 
 msgid "Servers"
 msgstr "Serveurs"
@@ -97,6 +133,15 @@ msgstr "En ligne"
 
 msgid "Offline"
 msgstr "Hors ligne"
+
+msgid "Window"
+msgstr "Fenêtre"
+
+msgid "clip"
+msgstr "clip"
+
+msgid "clips"
+msgstr "clips"
 
 msgid "online"
 msgstr "en ligne"
@@ -6989,10 +7034,6 @@ msgstr "Nuages et heure"
 msgid "Comes from · METAR"
 msgstr "Vient de · METAR"
 
-#: plugins/foothold/templates/upload.html:94
-msgid "Compatible settings are kept. The current Config will be backed up to .bak."
-msgstr "Les paramètres compatibles sont conservés. La Config actuelle sera sauvegardée dans .bak."
-
 #: plugins/foothold/templates/import.html:141
 msgid "Config comparison"
 msgstr "Comparaison des Configs"
@@ -7396,10 +7437,6 @@ msgstr "Aucune arme sélectionnée"
 #: plugins/foothold/templates/_review_dialog.html:80
 msgid "None"
 msgstr "Aucune"
-
-#: plugins/foothold/templates/import.html:51
-msgid "Nothing has been written. Each existing Config will be backed up before it changes."
-msgstr "Rien n'a été écrit. Chaque Config existante sera sauvegardée avant d'être modifiée."
 
 #: plugins/foothold/templates/import.html:58
 msgid "On this computer"
@@ -12454,9 +12491,6 @@ msgstr "{name} installé. Échec de la mise à jour de la configuration. {error}
 msgid "Item"
 msgstr "Élément"
 
-msgid "Keep compatible values and back up the existing Config to .bak before updating it."
-msgstr "Conservez les valeurs compatibles et sauvegardez la configuration existante dans .bak avant de la mettre à jour."
-
 msgid "Keep current rows"
 msgstr "Conserver les lignes actuelles"
 
@@ -12828,9 +12862,6 @@ msgstr ""
 msgid "Updated copy exists"
 msgstr ""
 
-msgid "and {count} more"
-msgstr ""
-
 msgid "same-side transfers"
 msgstr ""
 
@@ -12845,3 +12876,488 @@ msgstr ""
 
 msgid "✓ Saved"
 msgstr ""
+
+#: plugins/foothold/webui.py
+msgid "Waypoint changes require the manual mission updater."
+msgstr "Les modifications des points de passage nécessitent la mise à jour manuelle des missions."
+
+#: plugins/foothold/webui.py
+msgid "Invalid custom formation table."
+msgstr "La table des formations personnalisées est invalide."
+
+#: plugins/foothold/webui.py
+msgid "Invalid custom formation record."
+msgstr "L’entrée de formation personnalisée est invalide."
+
+#: plugins/foothold/webui.py
+msgid "Invalid or duplicate custom formation name."
+msgstr "Le nom de la formation personnalisée est invalide ou en double."
+
+#: plugins/foothold/webui.py
+msgid "Invalid custom formation positions."
+msgstr "Les positions de la formation personnalisée sont invalides."
+
+#: plugins/foothold/webui.py
+msgid "Removed custom formation definition."
+msgstr "Une définition de formation personnalisée a été supprimée."
+
+#: plugins/foothold/webui.py
+msgid "Unreferenced custom formation change."
+msgstr "La formation personnalisée modifiée n’est référencée par aucun point de passage."
+
+#: plugins/foothold/webui.py
+msgid "Missing custom formation definition."
+msgstr "Une définition de formation personnalisée est manquante."
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "Ground waypoint group identity differs: {group}"
+msgstr "L’identité du groupe associé au point de passage au sol ne correspond pas : {group}"
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "Ground waypoint position or type differs: {group}"
+msgstr "La position ou le type du point de passage au sol ne correspond pas : {group}"
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "Ground waypoint conflict: {group} / {field}"
+msgstr "Conflit sur le point de passage au sol : {group} / {field}"
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "Custom formation conflict: {formation}"
+msgstr "Conflit de formation personnalisée : {formation}"
+
+#: plugins/foothold/webui.py
+msgid "Custom formation index exhausted."
+msgstr "Il ne reste aucun indice disponible pour les formations personnalisées."
+
+#: plugins/foothold/webui.py
+msgid "Overlapping ground waypoint edits."
+msgstr "Les modifications des points de passage au sol se chevauchent."
+
+#: plugins/foothold/webui.py
+msgid "Ground waypoint merge changed unexpected mission data."
+msgstr "La fusion des points de passage au sol a modifié d’autres données de la mission de façon inattendue."
+
+#: plugins/foothold/templates/batch.html
+msgid "Aircraft added"
+msgstr "Aéronefs ajoutés"
+
+#: plugins/foothold/templates/batch.html
+msgid "Aircraft changes detected"
+msgstr "Modifications des aéronefs détectées"
+
+#: plugins/foothold/templates/batch.html
+msgid "Aircraft removed"
+msgstr "Aéronefs retirés"
+
+#: plugins/foothold/templates/batch.html
+msgid "Allow custom mission update"
+msgstr "Autoriser la mise à jour de la mission personnalisée"
+
+#: plugins/foothold/templates/batch.html
+msgid "Create updated copies"
+msgstr "Créer des copies mises à jour"
+
+#: plugins/foothold/templates/batch.html
+msgid "Custom mission detected"
+msgstr "Mission personnalisée détectée"
+
+#: plugins/foothold/templates/batch.html
+msgid "Foothold will apply available release changes while preserving your custom mission content. Compatibility cannot be guaranteed. Test the updated mission before using it on a live server."
+msgstr "Foothold appliquera les changements disponibles de la version tout en conservant le contenu personnalisé de votre mission. La compatibilité ne peut pas être garantie. Testez la mission mise à jour avant de l’utiliser sur un serveur en production."
+
+#: plugins/foothold/templates/batch.html
+msgid "Keep my aircraft additions and removals"
+msgstr "Conserver mes ajouts et retraits d’aéronefs"
+
+#: plugins/foothold/templates/batch.html
+msgid "Keep my custom scripts in the updated mission"
+msgstr "Conserver mes scripts personnalisés dans la mission mise à jour"
+
+#: plugins/foothold/templates/batch.html
+msgid "Unstamped Config"
+msgstr "Configuration sans marquage de version"
+
+#: plugins/foothold/templates/batch.html
+msgid "Ground waypoints"
+msgstr "Points de passage au sol"
+
+#: plugins/foothold/templates/batch.html
+msgid "Local unit changes kept"
+msgstr "Modifications locales des unités conservées"
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "New groups · {added} · Other release edits · {changed} · Reassigned IDs · {remapped}"
+msgstr "Nouveaux groupes · {added} · Autres modifications de la version · {changed} · ID réattribués · {remapped}"
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "Kept local changes ({count}) · {names}"
+msgstr "Modifications locales conservées ({count}) · {names}"
+
+#: plugins/foothold/webui.py
+msgid "Missing Config stamps. The original settings match. The new copy restores the release stamps."
+msgstr "Marqueurs de Config absents. Les paramètres d’origine correspondent. La nouvelle copie rétablit les marqueurs de version."
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "{script} — runs once after {seconds} s"
+msgstr "{script} — exécuté une fois après {seconds} s"
+
+#: plugins/foothold/webui.py
+msgid "Invalid ground unit addition."
+msgstr "Ajout d’une unité terrestre non valide."
+
+#: plugins/foothold/webui.py
+msgid "Reassigned zone identity."
+msgstr "Identifiant de zone réattribué."
+
+#: plugins/foothold/webui.py
+msgid "Zone removals require the manual mission updater."
+msgstr "La suppression de zones nécessite une mise à jour manuelle de la mission."
+
+#: plugins/foothold/templates/batch.html
+msgid "The new copy replaces all bundled Foothold gameplay scripts, including any you edited."
+msgstr "La nouvelle copie remplace tous les scripts de jeu fournis avec Foothold, y compris ceux que vous avez modifiés."
+
+msgid "%(detail)s Mission time %(clock)s (%(seconds)s s), recorded during %(mission)s."
+msgstr "%(detail)s Temps de mission %(clock)s (%(seconds)s s), enregistré pendant %(mission)s."
+
+msgid "%(detail)s Mission time %(clock)s (%(seconds)s s)."
+msgstr "%(detail)s Temps de mission %(clock)s (%(seconds)s s)."
+
+msgid "%(findings)s open findings across %(players)s players and %(servers)s servers, %(order)s."
+msgstr "%(findings)s constats ouverts sur %(players)s joueurs et %(servers)s serveurs, %(order)s."
+
+msgid "%(findings)s open findings."
+msgstr "%(findings)s constats ouverts."
+
+msgid "%(start)s → %(end)s UTC"
+msgstr "%(start)s → %(end)s UTC"
+
+msgid "A confirmed finding, recorded by a person."
+msgstr "Un constat confirmé, consigné par une personne."
+
+msgid "A lead to check against the session list, never an accusation. The evidence is the unattributed births, not these accounts."
+msgstr "Une piste à vérifier dans la liste des sessions, jamais une accusation. La preuve est constituée des naissances non attribuées, pas de ces comptes."
+
+msgid "A resolved finding keeps its reviewer, decision and note."
+msgstr "Un constat résolu conserve son relecteur, sa décision et sa note."
+
+msgid "All incidents →"
+msgstr "Tous les incidents →"
+
+msgid "Allowed: %(value)s."
+msgstr "Autorisé : %(value)s."
+
+msgid "An incident records objects that appeared in the mission outside its own script. Each one lists the accounts connected in no aircraft at that moment as candidates only."
+msgstr "Un incident consigne des objets apparus dans la mission en dehors de son propre script. Chacun liste les comptes connectés sans appareil à cet instant uniquement comme candidats."
+
+msgid "Anti-cheat review"
+msgstr "Examen anti-triche"
+
+msgid "Any server"
+msgstr "Tous les serveurs"
+
+msgid "Any severity"
+msgstr "Toutes les gravités"
+
+msgid "Any status"
+msgstr "Tous les états"
+
+msgid "Behavioural findings recorded by the anti-cheat plugin. A finding is evidence, never a verdict — every decision is a person's."
+msgstr "Constats comportementaux enregistrés par le plugin anti-triche. Un constat est une preuve, jamais un verdict — chaque décision appartient à une personne."
+
+msgid "Candidates · connected in no aircraft at that moment"
+msgstr "Candidats · connectés sans appareil à cet instant"
+
+msgid "Confirm"
+msgstr "Confirmer"
+
+msgid "Confirmed"
+msgstr "Confirmé"
+
+msgid "Critical"
+msgstr "Critique"
+
+msgid "Detectors"
+msgstr "Détecteurs"
+
+msgid "Dismiss"
+msgstr "Rejeter"
+
+msgid "Dismissed"
+msgstr "Rejeté"
+
+msgid "Evidence"
+msgstr "Preuves"
+
+msgid "Evidence frames"
+msgstr "Images de preuve"
+
+msgid "Expected"
+msgstr "Attendu"
+
+msgid "Finding %(flag)s · session %(session)s · one connection on %(server)s. Evidence is listed newest first."
+msgstr "Constat %(flag)s · session %(session)s · une connexion sur %(server)s. Les preuves sont listées de la plus récente à la plus ancienne."
+
+msgid "Finding %(id)s"
+msgstr "Constat %(id)s"
+
+msgid "Finding not found."
+msgstr "Constat introuvable."
+
+msgid "Frame %(index)s"
+msgstr "Image %(index)s"
+
+msgid "Frame %(index)s of %(count)s"
+msgstr "Image %(index)s sur %(count)s"
+
+msgid "Frame %(index)s of %(count)s · mission time %(seconds)s s"
+msgstr "Image %(index)s sur %(count)s · temps de mission %(seconds)s s"
+
+msgid "Frame %(index)s — mission time %(seconds)s s"
+msgstr "Image %(index)s — temps de mission %(seconds)s s"
+
+msgid "Frame %(index)s, mission time %(seconds)s s"
+msgstr "Image %(index)s, temps de mission %(seconds)s s"
+
+msgid "Screenshots are stored on takeoff when `screenshots.takeoff` is evidence or both, and on a critical finding when that detector's `screenshot` is evidence or both. An alert-only delivery stores no row."
+msgstr "Les captures sont enregistrées au décollage lorsque `screenshots.takeoff` vaut evidence ou both, et sur un constat critique lorsque le `screenshot` de ce détecteur vaut evidence ou both. Une remise d'alerte seule n'enregistre aucune ligne."
+
+msgid "Frames are captured at takeoff once per connection and on a critical finding per detector, and stored on the server's node. Select a thumbnail to open that frame in the viewer."
+msgstr "Les images sont capturées au décollage une fois par connexion et sur un constat critique par détecteur, et stockées sur le nœud du serveur. Choisissez une miniature pour ouvrir cette image dans la visionneuse."
+
+msgid "Highest score first"
+msgstr "Score le plus élevé d'abord"
+
+msgid "Incident payload"
+msgstr "Charge de l'incident"
+
+msgid "Incidents that name no player. An incident records that objects appeared in the mission outside its own script; it does not attribute them to anyone."
+msgstr "Incidents qui ne nomment aucun joueur. Un incident consigne que des objets sont apparus dans la mission en dehors de son propre script ; il ne les attribue à personne."
+
+msgid "Measured"
+msgstr "Mesuré"
+
+msgid "Newest first"
+msgstr "Plus récents d'abord"
+
+msgid "No connected account was in no aircraft at that moment."
+msgstr "Aucun compte connecté n'était sans appareil à cet instant."
+
+msgid "No incidents"
+msgstr "Aucun incident"
+
+msgid "No objects appeared in a mission outside its own script."
+msgstr "Aucun objet n'est apparu dans une mission en dehors de son propre script."
+
+msgid "No open findings"
+msgstr "Aucun constat ouvert"
+
+msgid "No screenshot is stored for this session."
+msgstr "Aucune capture n'est enregistrée pour cette session."
+
+msgid "Not a cheat. Close the finding with no further review."
+msgstr "Pas de triche. Clôture le constat sans autre examen."
+
+msgid "Not found."
+msgstr "Introuvable."
+
+msgid "Note"
+msgstr "Note"
+
+msgid "Note (optional)"
+msgstr "Note (facultative)"
+
+msgid "Nothing is waiting for review across the servers you can see."
+msgstr "Rien n'attend d'examen sur les serveurs que vous pouvez voir."
+
+msgid "Nothing on this page bans or kicks a player. Dismiss and Confirm record your review only; Watch also adds the player to the watchlist."
+msgstr "Rien sur cette page ne bannit ni n'expulse un joueur. Rejeter et Confirmer enregistrent seulement votre examen ; Surveiller ajoute aussi le joueur à la liste de surveillance."
+
+msgid "Open incidents"
+msgstr "Incidents ouverts"
+
+msgid "Opened"
+msgstr "Ouvert"
+
+msgid "Pick what this finding is and add a note. Nothing here bans, kicks or messages the player. Dismiss and Confirm store the decision on the finding; Watch also adds the player to the bot's watchlist."
+msgstr "Choisissez ce qu'est ce constat et ajoutez une note. Rien ici ne bannit, n'expulse ni n'envoie de message au joueur. Rejeter et Confirmer enregistrent la décision sur le constat ; Surveiller ajoute aussi le joueur à la liste de surveillance du bot."
+
+msgid "Player or UCID"
+msgstr "Joueur ou UCID"
+
+msgid "Recorded as your signed-in account."
+msgstr "Enregistré sous votre compte connecté."
+
+msgid "Review decision"
+msgstr "Vérifier la décision"
+
+msgid "Review queue"
+msgstr "File d'examen"
+
+msgid "Review →"
+msgstr "Examiner →"
+
+msgid "Reviewer"
+msgstr "Relecteur"
+
+msgid "Samples"
+msgstr "Échantillons"
+
+msgid "Score"
+msgstr "Score"
+
+msgid "Screenshot not found."
+msgstr "Capture d'écran introuvable."
+
+msgid "Screenshots"
+msgstr "Captures"
+
+msgid "Server incidents"
+msgstr "Incidents du serveur"
+
+msgid "Server incidents — not attributed to a player"
+msgstr "Incidents du serveur — non attribués à un joueur"
+
+msgid "Server settings for this finding — which detectors run, their thresholds and whether alerts are sent — live on"
+msgstr "Les réglages du serveur pour ce constat — quels détecteurs s'exécutent, leurs seuils et l'envoi d'alertes — se trouvent sur"
+
+msgid "Set the flag to Watch and add the player to the bot's watchlist, with this finding as the reason. Admins are alerted when a watched player connects."
+msgstr "Met le constat sur Surveiller et ajoute le joueur à la liste de surveillance du bot, avec ce constat comme motif. Les administrateurs sont alertés lorsqu'un joueur surveillé se connecte."
+
+msgid "Severity"
+msgstr "Gravité"
+
+msgid "Show resolved findings"
+msgstr "Afficher les constats résolus"
+
+msgid "Statistical"
+msgstr "Statistique"
+
+msgid "T+%(clock)s · mission time %(seconds)s s"
+msgstr "T+%(clock)s · temps de mission %(seconds)s s"
+
+msgid "Takeoff screenshots"
+msgstr "Captures du décollage"
+
+msgid "The decision could not be recorded."
+msgstr "La décision n'a pas pu être enregistrée."
+
+msgid "The findings could not be read."
+msgstr "Les constats n'ont pas pu être lus."
+
+msgid "They are not edited here."
+msgstr "Ils ne sont pas modifiés ici."
+
+msgid "This finding is already %(status)s."
+msgstr "Ce constat est déjà %(status)s."
+
+msgid "What you checked, and why this call."
+msgstr "Ce que vous avez vérifié et pourquoi cette décision."
+
+msgid "by server"
+msgstr "par serveur"
+
+msgid "entries"
+msgstr "entrées"
+
+msgid "entry"
+msgstr "entrée"
+
+msgid "frame"
+msgstr "image"
+
+msgid "frames"
+msgstr "images"
+
+msgid "highest score first"
+msgstr "score le plus élevé d'abord"
+
+msgid "mission time %(clock)s"
+msgstr "temps de mission %(clock)s"
+
+msgid "name or ucid"
+msgstr "nom ou ucid"
+
+msgid "none stored"
+msgstr "aucune enregistrée"
+
+msgid "not proof"
+msgstr "pas une preuve"
+
+msgid "open session"
+msgstr "session ouverte"
+
+msgid "open sessions"
+msgstr "sessions ouvertes"
+
+msgid "record a review decision on a finding: dismiss, watch or confirm"
+msgstr "enregistrer une décision d'examen sur un constat : rejeter, surveiller ou confirmer"
+
+msgid "records only"
+msgstr "enregistrement seul"
+
+msgid "ref %(ref)s"
+msgstr "réf. %(ref)s"
+
+msgid "score %(score)s"
+msgstr "score %(score)s"
+
+msgid "screenshots"
+msgstr "captures"
+
+msgid "stored"
+msgstr "enregistrées"
+
+msgid "the anti-cheat review queue, one finding with its evidence, and the server incidents"
+msgstr "la file d'examen anti-triche, un constat avec ses preuves et les incidents du serveur"
+
+msgid "top score %(score)s"
+msgstr "score max %(score)s"
+
+#: plugins/anticheat/templates/anticheat/queue.html:67
+msgid "session"
+msgstr "session"
+
+#: plugins/foothold/templates/batch.html
+msgid "Use warehouses from the new mission"
+msgstr "Utiliser les entrepôts de la nouvelle mission"
+
+#: plugins/foothold/templates/batch.html
+msgid "Replaces stock and dynamic spawn assignments in this copy."
+msgstr "Remplace les stocks et les affectations d’apparition dynamique dans cette copie."
+
+#: plugins/foothold/webui.py
+msgid "Cannot use the new warehouses. Clear the warehouse option and try again."
+msgstr "Impossible d’utiliser les nouveaux entrepôts. Décochez l’option des entrepôts et réessayez."
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "The new warehouses need aircraft {aircraft} in group {group}. Clear the warehouse option and try again."
+msgstr "Les nouveaux entrepôts nécessitent un appareil de type {aircraft} dans le groupe {group}. Décochez l’option des entrepôts et réessayez."
+
+#: plugins/foothold/templates/updates.html
+msgid "Keep warehouses from an existing mission"
+msgstr "Conserver les entrepôts d’une mission existante"
+
+#: plugins/foothold/templates/updates.html
+msgid "No compatible mission found. Uncheck this option to use the downloaded warehouses."
+msgstr "Aucune mission compatible trouvée. Décochez cette option pour utiliser les entrepôts téléchargés."
+
+#: plugins/foothold/templates/_copy_progress.html
+msgid "Keep this tab open until installation finishes."
+msgstr "Gardez cet onglet ouvert jusqu’à la fin de l’installation."
+
+#: plugins/foothold/webui.py
+msgid "Could not check warehouses. Try again or use the downloaded warehouses."
+msgstr "Impossible de vérifier les entrepôts. Réessayez ou utilisez les entrepôts téléchargés."
+
+#: plugins/foothold/webui.py
+msgid "Warehouse source changed or is incompatible. Review the download again."
+msgstr "La source des entrepôts a changé ou est incompatible. Vérifiez à nouveau le téléchargement."

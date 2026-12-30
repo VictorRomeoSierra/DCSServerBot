@@ -1,0 +1,445 @@
+schema;instance_schema:
+  type: map
+  func: is_node
+  nullable: false
+  desc: Applies to one instance only.
+  mapping:
+    regex;(.+):
+      include: 'element_schema'
+
+schema;element_schema:
+  type: map
+  func: is_element
+  nullable: false
+  desc: Applies to every instance.
+  mapping:
+    enabled:
+      type: bool
+      nullable: false
+      desc: Collect behavioural evidence on this server. No finding ever sanctions a player.
+      example: "true"
+    samples_per_second:
+      type: int
+      nullable: false
+      range: {min: 1, max: 20}
+      desc: Sampling rate for player aircraft. Five is the calibrated default; two is the low-cost fallback.
+      example: "5"
+    flush_seconds:
+      type: int
+      nullable: false
+      range: {min: 1, max: 10}
+      desc: How many seconds of samples are shipped to the bot in one message.
+      example: "1"
+    ammo_sample_seconds:
+      type: float
+      nullable: false
+      range: {min: 0.5, max: 30}
+      desc: How often each player's ammo loadout is sampled for the unlimited-weapons detector.
+      example: "2.0"
+    channel:
+      type: int
+      nullable: false
+      desc: "Discord channel id for anti-cheat alerts and takeoff screenshots; absent = the server's admin channel."
+      example: "1122334455667788"
+    probe:
+      type: map
+      nullable: false
+      allowempty: true
+      desc: temporary diagnostic
+      mapping:
+        ammo:
+          type: bool
+          nullable: false
+          desc: Ship each player's ammo list with acSamples when it changed and log it at INFO.
+          example: "false"
+        shots:
+          type: bool
+          nullable: false
+          desc: Log the raw S_EVENT_SHOT payload at INFO.
+          example: "false"
+        timing:
+          type: bool
+          nullable: false
+          desc: Log tick and flush durations at INFO at most once per minute.
+          example: "false"
+    alerts:
+      type: map
+      nullable: false
+      allowempty: true
+      desc: Admin alert delivery for critical findings. Evidence and review flags are written either way.
+      mapping:
+        enabled:
+          type: bool
+          nullable: false
+          desc: Send admin alerts for critical findings; false keeps recording evidence and flags without alerting.
+          example: "true"
+        cooldown_s:
+          type: float
+          nullable: false
+          range: {min: 1, max: 3600}
+          desc: Minimum seconds between two alerts for the same player and detector.
+          example: "300"
+        mention:
+          type: bool
+          nullable: false
+          desc: Post the alert without pinging admins when false; the message is still sent.
+          example: "true"
+    screenshots:
+      type: map
+      nullable: false
+      allowempty: true
+      desc: Screenshots of players, captured once per connection session.
+      mapping:
+        takeoff:
+          type: str
+          nullable: false
+          enum: ['none', 'evidence', 'alert', 'both']
+          default: evidence
+          desc: "What happens on a player's first takeoff in a connection session: none disables the capture; evidence stores the screenshot on the server node with an ac_screenshots row; alert sends it with the alert; both does both."
+          example: "evidence"
+        channel:
+          type: int
+          nullable: false
+          desc: "Discord channel id for takeoff screenshot alerts only; absent = the top-level channel, then the server's admin channel. Detector screenshot alerts stay on the top-level channel."
+          example: "1122334455667788"
+    detectors:
+      type: map
+      nullable: false
+      allowempty: true
+      desc: Per-detector blocks. Omit a key to keep the built-in default.
+      mapping:
+        fuel:
+          type: map
+          nullable: false
+          allowempty: true
+          desc: Fuel rising in the air without a legal cause.
+          mapping:
+            enabled:
+              type: bool
+              nullable: false
+              desc: Evaluate this detector; false produces no evidence row, flag or alert.
+              example: "true"
+            alert:
+              type: bool
+              nullable: false
+              desc: Send the admin alert for a critical finding of this detector.
+              example: "true"
+            screenshot:
+              type: str
+              nullable: false
+              enum: ['none', 'evidence', 'alert', 'both']
+              default: evidence
+              desc: "What a critical finding of this detector does: none no capture; evidence stores the screenshot on the node with an ac_screenshots row; alert sends it with the alert; both does both."
+              example: "evidence"
+            cooldown_s:
+              type: float
+              nullable: false
+              range: {min: 1, max: 600}
+              desc: Minimum seconds between two findings of this detector for one player.
+              example: "30"
+            gauge_floor:
+              type: float
+              nullable: false
+              range: {min: 0.0001, max: 0.05}
+              desc: Rise above the fuel gauge's own resolution, as a fraction of capacity, that counts as a finding.
+              example: "0.001"
+            give_up_s:
+              type: float
+              nullable: false
+              range: {min: 0, max: 60}
+              desc: Seconds a rise has to persist before it is evidence; a shorter one is treated as a gauge or script glitch.
+              example: "8.0"
+        fuel_flatline:
+          type: map
+          nullable: false
+          allowempty: true
+          desc: Fuel that never moves while the aircraft is flying.
+          mapping:
+            enabled:
+              type: bool
+              nullable: false
+              desc: Evaluate this detector; false produces no evidence row, flag or alert.
+              example: "true"
+            alert:
+              type: bool
+              nullable: false
+              desc: Send the admin alert for a finding of this detector; it is statistical, so it never alerts.
+              example: "false"
+            screenshot:
+              type: str
+              nullable: false
+              enum: ['none', 'evidence', 'alert', 'both']
+              default: evidence
+              desc: "What a critical finding of this detector does: none no capture; evidence stores the screenshot on the node with an ac_screenshots row; alert sends it with the alert; both does both."
+              example: "evidence"
+            cooldown_s:
+              type: float
+              nullable: false
+              range: {min: 1, max: 600}
+              desc: Minimum seconds between two findings of this detector for one player.
+              example: "30"
+            window_s:
+              type: int
+              nullable: false
+              range: {min: 10, max: 600}
+              desc: Seconds of constant fuel while flying that counts as a statistical finding.
+              example: "60"
+        envelope:
+          type: map
+          nullable: false
+          allowempty: true
+          desc: Turn rate implying a load factor above the DCS airframe NyMax limit, or true airspeed above the DCS speedMax limit.
+          mapping:
+            enabled:
+              type: bool
+              nullable: false
+              desc: Evaluate this detector; false produces no evidence row, flag or alert.
+              example: "true"
+            alert:
+              type: bool
+              nullable: false
+              desc: Send the admin alert for a critical finding of this detector.
+              example: "true"
+            screenshot:
+              type: str
+              nullable: false
+              enum: ['none', 'evidence', 'alert', 'both']
+              default: none
+              desc: "What a critical finding of this detector does: none no capture; evidence stores the screenshot on the node with an ac_screenshots row; alert sends it with the alert; both does both."
+              example: "none"
+            cooldown_s:
+              type: float
+              nullable: false
+              range: {min: 1, max: 600}
+              desc: Minimum seconds between two findings of this detector for one player.
+              example: "30"
+            g_limit_default:
+              type: float
+              nullable: false
+              range: {min: 5, max: 20}
+              desc: Fallback load factor limit in g when the DCS descriptor reports no NyMax for the aircraft type.
+              example: "9.0"
+            g_margin:
+              type: float
+              nullable: false
+              range: {min: 1, max: 3}
+              desc: Multiplier applied to the airframe limit before a turn rate counts as a finding.
+              example: "1.25"
+            window_s:
+              type: float
+              nullable: false
+              range: {min: 1, max: 30}
+              desc: Window over which an over-limit load factor has to hold to count as sustained.
+              example: "3.0"
+            max_speed_ms:
+              type: float
+              nullable: false
+              range: {min: 0, max: 5000}
+              desc: Fallback true airspeed limit in m/s when the airframe reports no speedMax; sustained readings above it are a finding. 0 disables this fallback, an airframe limit still applies.
+              example: "1100"
+            speed_margin:
+              type: float
+              nullable: false
+              range: {min: 1, max: 3}
+              desc: Multiplier applied to the DCS airframe speedMax limit before a speed reading counts as a finding.
+              example: "1.15"
+        displacement:
+          type: map
+          nullable: false
+          allowempty: true
+          desc: Position jumps larger than the sample interval can plausibly cover.
+          mapping:
+            enabled:
+              type: bool
+              nullable: false
+              desc: Evaluate this detector; false produces no evidence row, flag or alert.
+              example: "true"
+            alert:
+              type: bool
+              nullable: false
+              desc: Send the admin alert for a critical finding of this detector.
+              example: "true"
+            screenshot:
+              type: str
+              nullable: false
+              enum: ['none', 'evidence', 'alert', 'both']
+              default: none
+              desc: "What a critical finding of this detector does: none no capture; evidence stores the screenshot on the node with an ac_screenshots row; alert sends it with the alert; both does both."
+              example: "none"
+            cooldown_s:
+              type: float
+              nullable: false
+              range: {min: 1, max: 600}
+              desc: Minimum seconds between two findings of this detector for one player.
+              example: "30"
+            margin:
+              type: float
+              nullable: false
+              range: {min: 1, max: 5}
+              desc: Multiplier on the displacement a sample interval can plausibly cover.
+              example: "1.4"
+            max_gap_s:
+              type: float
+              nullable: false
+              range: {min: 1, max: 60}
+              desc: Seconds between two samples before the aircraft counts as unobserved; a longer gap resets the track and is never a displacement.
+              example: "5.0"
+        gun_range:
+          type: map
+          nullable: false
+          allowempty: true
+          desc: Gun hits beyond the configured maximum range.
+          mapping:
+            enabled:
+              type: bool
+              nullable: false
+              desc: Evaluate this detector; false produces no evidence row, flag or alert.
+              example: "true"
+            alert:
+              type: bool
+              nullable: false
+              desc: Send the admin alert for a critical finding of this detector.
+              example: "true"
+            screenshot:
+              type: str
+              nullable: false
+              enum: ['none', 'evidence', 'alert', 'both']
+              default: none
+              desc: "What a critical finding of this detector does: none no capture; evidence stores the screenshot on the node with an ac_screenshots row; alert sends it with the alert; both does both."
+              example: "none"
+            cooldown_s:
+              type: float
+              nullable: false
+              range: {min: 1, max: 600}
+              desc: Minimum seconds between two findings of this detector for one player.
+              example: "30"
+            max_range_m:
+              type: float
+              nullable: false
+              range: {min: 500, max: 50000}
+              desc: Distance beyond which a gun hit is reported as a finding.
+              example: "10000"
+        hit_without_shot:
+          type: map
+          nullable: false
+          allowempty: true
+          desc: Missile, rocket or bomb hits with no matching launch in the window; a hit matches by the weapon object id when DCS provides it, then by normalised weapon name.
+          mapping:
+            enabled:
+              type: bool
+              nullable: false
+              desc: Evaluate this detector; false produces no evidence row, flag or alert.
+              example: "true"
+            alert:
+              type: bool
+              nullable: false
+              desc: Send the admin alert for a critical finding of this detector.
+              example: "true"
+            screenshot:
+              type: str
+              nullable: false
+              enum: ['none', 'evidence', 'alert', 'both']
+              default: none
+              desc: "What a critical finding of this detector does: none no capture; evidence stores the screenshot on the node with an ac_screenshots row; alert sends it with the alert; both does both."
+              example: "none"
+            cooldown_s:
+              type: float
+              nullable: false
+              range: {min: 1, max: 600}
+              desc: Minimum seconds between two findings of this detector for one player.
+              example: "30"
+            window_s:
+              type: float
+              nullable: false
+              range: {min: 5, max: 900}
+              desc: Seconds a launch stays correlated with the impact that follows it; must exceed the flight time of the longest guided weapon in play.
+              example: "180"
+            restart_grace_s:
+              type: float
+              nullable: false
+              range: {min: 0, max: 900}
+              desc: Seconds after ledger start or reset during which a non-gun hit with no matching shot is not reported; should not be shorter than window_s, since a weapon launched before a restart can still be in flight; gun hits are never gated by it.
+              example: "180"
+        injected_spawn:
+          type: map
+          nullable: false
+          allowempty: true
+          desc: Un-attributed births, i.e. objects created outside the mission.
+          mapping:
+            enabled:
+              type: bool
+              nullable: false
+              desc: Evaluate this detector; false produces no incident row or alert.
+              example: "true"
+            alert:
+              type: bool
+              nullable: false
+              desc: Send the admin alert for a critical finding of this detector.
+              example: "true"
+            window_s:
+              type: float
+              nullable: false
+              range: {min: 1, max: 120}
+              desc: Seconds within which un-attributed births have to land to count as one incident.
+              example: "10.0"
+            min_events:
+              type: int
+              nullable: false
+              range: {min: 2, max: 200}
+              desc: Un-attributed births inside the window that raise a critical incident.
+              example: "5"
+            cooldown_s:
+              type: float
+              nullable: false
+              range: {min: 10, max: 3600}
+              desc: Seconds after an incident before another one can be raised on the same server.
+              example: "120"
+        unlimited_weapons:
+          type: map
+          nullable: false
+          allowempty: true
+          desc: Ammo counts that rise in the air and shot events beyond the carried loadout.
+          mapping:
+            enabled:
+              type: bool
+              nullable: false
+              desc: Evaluate this detector; false produces no evidence row, flag or alert.
+              example: "true"
+            alert:
+              type: bool
+              nullable: false
+              desc: Send the admin alert for a critical finding of this detector.
+              example: "true"
+            screenshot:
+              type: str
+              nullable: false
+              enum: ['none', 'evidence', 'alert', 'both']
+              default: evidence
+              desc: "What a critical finding of this detector does: none no capture; evidence stores the screenshot on the node with an ac_screenshots row; alert sends it with the alert; both does both."
+              example: "evidence"
+            cooldown_s:
+              type: float
+              nullable: false
+              range: {min: 1, max: 600}
+              desc: Minimum seconds between two findings of this detector for one player.
+              example: "30"
+            warmup_s:
+              type: float
+              nullable: false
+              range: {min: 0, max: 120}
+              desc: Seconds after a new aircraft first appears during which a rise in the air is not reported while DCS populates the loadout; shot counts are never gated. 0 disables the warmup.
+              example: "10"
+
+type: map
+func: check_main_structure
+nullable: false
+mapping:
+  DEFAULT:
+    include: 'element_schema'
+  commands:
+    include: 'commands_schema'
+  regex;(.+):
+    type: any
+    func: any_of
+    nullable: false
+    enum: ['element_schema', 'instance_schema']

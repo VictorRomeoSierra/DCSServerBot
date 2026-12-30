@@ -1,0 +1,903 @@
+"""Framework-free detection logic.
+
+Every rule here consumes plain numbers from the mission environment and returns findings.
+Nothing in this module knows about Discord, the database or DCS: it is importable and testable
+on its own, which is what the detector pins run against.
+"""
+from __future__ import annotations
+
+import math
+import time
+
+from collections import deque
+from dataclasses import dataclass, field
+from typing import Iterable
+
+G = 9.81
+# A 'Gun' label farther than this multiple of max_range_m is the serializer's missing-weapon
+# fallback, not a gun impact.
+GUN_FALLBACK_SANITY_FACTOR = 4.0
+# Mission time is rounded to milliseconds; this absorbs binary float error at a window boundary.
+SPAN_EPSILON_S = 1e-9
+# True airspeed no DCS airframe reaches; well below a mach-9 cheat.
+ASSUMED_AIRFRAME_SPEED_LIMIT_MS = 1100.0
+
+# Tunables that are not part of the per-detector configuration blocks.
+SCAN_DEFAULTS = {
+    "history_s": 90.0,
+    "flatline_speed": 60.0,
+    "flatline_epsilon": 1e-6,
+    "flatline_floor": 0.05,
+    "g_min_speed": 60.0,
+    "displacement_min_dt": 0.05,
+    "displacement_slack_m": 25.0,
+}
+
+# Per-detector blocks. Every key is optional in the plugin config; a missing key keeps the
+# default here. ``enabled`` defaults to true, ``alert`` to true except for the statistical
+# fuel_flatline detector. ``screenshot`` defaults to evidence for fuel, fuel_flatline and
+# unlimited_weapons and to none for every other detector; injected_spawn has no screenshot key.
+DETECTOR_DEFAULTS: dict[str, dict] = {
+    "fuel": {
+        "enabled": True,
+        "alert": True,
+        "screenshot": "evidence",
+        "cooldown_s": 30.0,
+        "gauge_floor": 0.001,
+        "give_up_s": 8.0,
+    },
+    "fuel_flatline": {
+        "enabled": True,
+        "alert": False,
+        "screenshot": "evidence",
+        "cooldown_s": 30.0,
+        "window_s": 60.0,
+    },
+    "envelope": {
+        "enabled": True,
+        "alert": True,
+        "screenshot": "none",
+        "cooldown_s": 30.0,
+        "g_limit_default": 9.0,
+        "g_margin": 1.25,
+        "window_s": 3.0,
+        "max_speed_ms": ASSUMED_AIRFRAME_SPEED_LIMIT_MS,
+        "speed_margin": 1.15,
+    },
+    "displacement": {
+        "enabled": True,
+        "alert": True,
+        "screenshot": "none",
+        "cooldown_s": 30.0,
+        "margin": 1.4,
+        "max_gap_s": 5.0,
+    },
+    "gun_range": {
+        "enabled": True,
+        "alert": True,
+        "screenshot": "none",
+        "cooldown_s": 30.0,
+        "max_range_m": 10000.0,
+    },
+    "hit_without_shot": {
+        "enabled": True,
+        "alert": True,
+        "screenshot": "none",
+        "cooldown_s": 30.0,
+        "window_s": 180.0,
+        "restart_grace_s": 180.0,
+    },
+    "injected_spawn": {
+        "enabled": True,
+        "alert": True,
+        "window_s": 10.0,
+        "min_events": 5,
+        "cooldown_s": 120.0,
+    },
+    "unlimited_weapons": {
+        "enabled": True,
+        "alert": True,
+        "screenshot": "evidence",
+        "cooldown_s": 30.0,
+        "warmup_s": 10.0,
+    },
+}
+
+SCREENSHOT_MODES = ("none", "evidence", "alert", "both")
+
+
+def detector_settings(detectors: dict | None, name: str) -> dict:
+    """Return the merged settings of one detector block: built-in default plus config.
+
+    An unknown ``screenshot`` value is silently treated as ``none``. ``injected_spawn`` has no
+    ``screenshot`` key, and any configured one is dropped.
+    """
+    defaults = DETECTOR_DEFAULTS.get(name)
+    configured = (detectors or {}).get(name) or {}
+    if defaults is None:
+        return dict(configured)
+    merged = {**defaults, **configured}
+    if name == "injected_spawn":
+        merged.pop("screenshot", None)
+        return merged
+    if merged.get("screenshot") not in SCREENSHOT_MODES:
+        merged["screenshot"] = "none"
+    return merged
+
+
+@dataclass(slots=True)
+class Frame:
+    """One sampled player aircraft.
+
+    ``t`` is mission time in seconds. ``pos`` and ``vel`` are DCS world vectors (x north,
+    y up, z east), metres and metres per second.
+    """
+    t: float
+    name: str
+    type: str
+    fuel: float          # 0..1 of internal fuel
+    life: float          # absolute hit points as DCS reports them (unit:getLife())
+    pos: tuple[float, float, float]
+    vel: tuple[float, float, float]
+    uid: int = 0             # unit id: changes on respawn, slot change or air-start
+    in_air: bool = True      # False while parked, taxiing or on the runway
+    on_tanker: bool = False  # within 100 m of a unit carrying the Tankers attribute
+
+    @property
+    def speed(self) -> float:
+        return math.sqrt(self.vel[0] ** 2 + self.vel[1] ** 2 + self.vel[2] ** 2)
+
+
+@dataclass(slots=True)
+class Finding:
+    detector: str
+    severity: str           # critical | statistical
+    detail: str
+    measured: dict = field(default_factory=dict)
+    expected: dict = field(default_factory=dict)
+
+
+def _angle_between(a: tuple[float, float, float], b: tuple[float, float, float]) -> float:
+    na = math.sqrt(a[0] ** 2 + a[1] ** 2 + a[2] ** 2)
+    nb = math.sqrt(b[0] ** 2 + b[1] ** 2 + b[2] ** 2)
+    if na < 1e-6 or nb < 1e-6:
+        return 0.0
+    dot = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (na * nb)
+    return math.acos(max(-1.0, min(1.0, dot)))
+
+
+def load_factor(frame: Frame, previous: Frame) -> float | None:
+    """Load factor implied by the turn between two frames, in g.
+
+    Returns ``None`` when the sample pair cannot carry the measurement: no time passed, the
+    mission clock went backwards, or the aircraft was too slow for a turn rate to mean anything.
+    """
+    dt = frame.t - previous.t
+    if dt <= 0:
+        return None
+    speed = (frame.speed + previous.speed) / 2
+    if speed < SCAN_DEFAULTS["g_min_speed"]:
+        return None
+    omega = _angle_between(previous.vel, frame.vel) / dt
+    return speed * omega / G
+
+
+class PlayerTrack:
+    """Rolling history for one player in one mission."""
+
+    def __init__(self, detectors: dict | None = None):
+        self.blocks = {name: detector_settings(detectors, name) for name in DETECTOR_DEFAULTS}
+        self.frames: deque[Frame] = deque(maxlen=2000)
+        self._fuel_uid: int | None = None
+        self._fuel_min: float | None = None
+        self._fuel_rise_since: float | None = None
+
+    def reset(self) -> None:
+        self.frames.clear()
+        self._fuel_reset()
+
+    def _fuel_reset(self) -> None:
+        """Forget the fuel baseline: only a legal fuel rise or a new aircraft does this."""
+        self._fuel_uid = None
+        self._fuel_min = None
+        self._fuel_rise_since = None
+
+    def _trim(self) -> None:
+        if not self.frames:
+            return
+        horizon = self.frames[-1].t - SCAN_DEFAULTS["history_s"]
+        while self.frames and self.frames[0].t < horizon:
+            self.frames.popleft()
+
+    def _discontinuous(self, previous: Frame, frame: Frame) -> bool:
+        """True when this sample cannot be compared with the previous one as one flight.
+
+        ``life`` is absolute hit points (``unit:getLife()``). A rise of more than 1.0 is a
+        repair or a new airframe. A sampling gap, a type change or a life rise breaks the
+        continuity; death and re-slot are handled by the lifecycle event reset instead.
+        """
+        block = self.blocks["displacement"]
+        if frame.t - previous.t > block["max_gap_s"]:
+            # the aircraft was not observed: a sampling gap is never a displacement
+            return True
+        if frame.type != previous.type:
+            # another aircraft type on the same player name
+            return True
+        return frame.life - previous.life > 1.0
+
+    def feed(self, frame: Frame, limits: dict | None = None) -> list[Finding]:
+        if self.frames:
+            previous = self.frames[-1]
+            if frame.t < previous.t:
+                # mission clock went backwards: a new mission, a reload or a slot change
+                self.reset()
+            elif frame.uid != previous.uid:
+                # a new unit id is another aircraft (respawn, slot change, air-start)
+                self.frames.clear()
+                self._fuel_reset()
+            elif self._discontinuous(previous, frame):
+                # a gap, a type change or a restored life is not a continuous flight
+                self.reset()
+        findings: list[Finding] = []
+        findings.extend(self._check_fuel(frame))
+        findings.extend(self._check_displacement(frame))
+        self.frames.append(frame)
+        findings.extend(self._check_envelope(frame, limits))
+        self._trim()
+        return findings
+
+    # -- D-01 -------------------------------------------------------------------------------
+    def _check_fuel(self, frame: Frame) -> list[Finding]:
+        """Fuel may never rise in the air unless a tanker or a new aircraft explains it.
+
+        The baseline is the lowest fuel seen since the last re-baseline, so a slow gain is
+        caught as surely as a step. A rise that falls back within ``fuel_give_up_s`` is a
+        gauge or script glitch and is dropped, the same way missionstats rejects a one-off
+        spawn jump. Grounded samples and tanker contact re-baseline instead of comparing:
+        both are legal places for fuel to increase.
+        """
+        block = self.blocks["fuel"]
+        if not block["enabled"]:
+            return []
+        if not frame.in_air or frame.on_tanker:
+            self._fuel_reset()
+            return []
+        baseline = self._fuel_min
+        if baseline is None or self._fuel_uid != frame.uid:
+            self._fuel_uid, self._fuel_min, self._fuel_rise_since = frame.uid, frame.fuel, None
+            return []
+        if frame.fuel < baseline:
+            self._fuel_min, self._fuel_rise_since = frame.fuel, None
+            return []
+        rise = frame.fuel - baseline
+        if rise <= block["gauge_floor"]:
+            self._fuel_rise_since = None
+            return []
+        if self._fuel_rise_since is None:
+            self._fuel_rise_since = frame.t
+            return []
+        if frame.t - self._fuel_rise_since < block["give_up_s"]:
+            return []
+        finding = Finding(
+            detector="fuel",
+            severity="critical",
+            detail=f"fuel rose by {rise:.4f} of capacity in the air with no tanker contact",
+            measured={"fuel": round(frame.fuel, 4), "baseline": round(baseline, 4),
+                      "rise": round(rise, 4), "type": frame.type},
+            expected={"max_rise": block["gauge_floor"],
+                      "allowed": "ground refuelling, tanker contact or a new aircraft"},
+        )
+        self._fuel_min, self._fuel_rise_since = frame.fuel, None
+        return [finding]
+
+    # -- D-03 -------------------------------------------------------------------------------
+    def _check_displacement(self, frame: Frame) -> list[Finding]:
+        """Position jumps between consecutive samples, airborne only: both frames must fly."""
+        block = self.blocks["displacement"]
+        if not block["enabled"]:
+            return []
+        previous = self.frames[-1] if self.frames else None
+        if previous is None:
+            return []
+        if not frame.in_air or not previous.in_air:
+            # ground movement (taxi, trailing, apron, carrier deck) is never a displacement
+            return []
+        dt = frame.t - previous.t
+        if dt < SCAN_DEFAULTS["displacement_min_dt"]:
+            return []
+        moved = math.dist(frame.pos, previous.pos)
+        plausible = ((frame.speed + previous.speed) / 2) * dt + SCAN_DEFAULTS["displacement_slack_m"]
+        if moved <= plausible * block["margin"]:
+            return []
+        return [Finding(
+            detector="displacement",
+            severity="critical",
+            detail=f"moved {moved:.0f} m in {dt:.2f} s at {frame.speed:.0f} m/s",
+            measured={"moved_m": round(moved, 1), "dt_s": round(dt, 3),
+                      "speed_ms": round(frame.speed, 1), "uid": frame.uid,
+                      "type": frame.type, "prev_speed_ms": round(previous.speed, 1)},
+            expected={"plausible_m": round(plausible, 1),
+                      "margin": block["margin"]},
+        )]
+
+    # -- D-02 -------------------------------------------------------------------------------
+    @staticmethod
+    def _numeric_limit(limits: dict | None, key: str) -> float | None:
+        """A positive numeric descriptor value, or None when absent or unusable."""
+        if not isinstance(limits, dict):
+            return None
+        value = limits.get(key)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        return float(value) if value > 0 else None
+
+    def _check_envelope(self, frame: Frame, limits: dict | None = None) -> list[Finding]:
+        block = self.blocks["envelope"]
+        if not block["enabled"]:
+            return []
+        # self.frames already holds ``frame``: the caller appends before calling this.
+        window = block["window_s"]
+        recent = [f for f in self.frames if f.t >= frame.t - window]
+        findings: list[Finding] = []
+        factors: list[float] = []
+        for earlier, later in zip(recent, recent[1:]):
+            value = load_factor(later, earlier)
+            if value is not None:
+                factors.append(value)
+        if len(factors) >= 3:
+            airframe_g = self._numeric_limit(limits, "NyMax")
+            if airframe_g is not None:
+                limit_g = airframe_g
+                limit_source = "airframe"
+            else:
+                limit_g = float(block["g_limit_default"])
+                limit_source = "default"
+            limit = limit_g * block["g_margin"]
+            over = [value for value in factors if value > limit]
+            if len(over) >= 3:
+                peak = max(over)
+                findings.append(Finding(
+                    detector="envelope",
+                    severity="critical",
+                    detail=f"peak {peak:.1f} g implied by turn rate, {len(over)} samples over "
+                           f"{limit:.1f} g in {window:.0f} s ({limit_source} limit)",
+                    measured={"load_factor_g": round(peak, 2), "samples_over_limit": len(over),
+                              "samples": len(factors), "speed_ms": round(frame.speed, 1),
+                              "type": frame.type},
+                    expected={"limit_g": round(limit, 2),
+                              "limit_source": limit_source,
+                              "airframe_limit_g": airframe_g,
+                              "assumed_airframe_limit_g": block["g_limit_default"]},
+                ))
+        speed_values = [value for value in (self._numeric_limit(limits, key)
+                                            for key in ("speedMax", "speedMax0", "speedMax10K"))
+                        if value is not None]
+        if speed_values:
+            airframe_speed = max(speed_values)
+            max_speed = airframe_speed * float(block["speed_margin"])
+            speed_source = "airframe"
+        else:
+            airframe_speed = None
+            max_speed = float(block["max_speed_ms"])
+            speed_source = "default"
+        if max_speed > 0 and frame.in_air:
+            airborne = [f for f in recent if f.in_air]
+            over_speed = [f for f in airborne if f.speed > max_speed]
+            if len(over_speed) >= 3:
+                peak_speed = max(f.speed for f in over_speed)
+                findings.append(Finding(
+                    detector="envelope",
+                    severity="critical",
+                    detail=f"speed {peak_speed:.1f} m/s above the {max_speed:.1f} m/s envelope limit, "
+                           f"{len(over_speed)} samples in {window:.0f} s ({speed_source} limit)",
+                    measured={"speed_ms": round(peak_speed, 1),
+                              "samples_over_limit": len(over_speed),
+                              "samples": len(airborne), "type": frame.type},
+                    expected={"max_speed_ms": max_speed,
+                              "limit_source": speed_source,
+                              "airframe_limit_ms": airframe_speed,
+                              "speed_margin": block["speed_margin"],
+                              "assumed_airframe_limit_ms": ASSUMED_AIRFRAME_SPEED_LIMIT_MS},
+                ))
+        return findings
+
+
+class DetectorSet:
+    """One instance of the detector state for one server, cleared per mission."""
+
+    def __init__(self, detectors: dict | None = None):
+        self.config = detectors or {}
+        self.tracks: dict[str, PlayerTrack] = {}
+        self._last_finding: dict[tuple[str, str], float] = {}
+
+    def settings(self, name: str) -> dict:
+        return detector_settings(self.config, name)
+
+    def enabled(self, name: str) -> bool:
+        return bool(self.settings(name)["enabled"])
+
+    def alert(self, name: str) -> bool:
+        return bool(self.settings(name).get("alert", True))
+
+    def reset(self) -> None:
+        self.tracks.clear()
+        self._last_finding.clear()
+
+    def reset_player(self, name: str) -> None:
+        """Forget one player's track: the next frame starts a fresh flight."""
+        track = self.tracks.pop(name, None)
+        if track is not None:
+            track.reset()
+
+    def _cooled(self, player: str, finding: Finding, t: float) -> bool:
+        """True when the finding is outside this player's cooldown for the detector."""
+        cooldown = float(self.settings(finding.detector).get("cooldown_s", 30.0))
+        key = (player, finding.detector)
+        last = self._last_finding.get(key)
+        if last is not None and last <= t and t - last < cooldown:
+            return False
+        self._last_finding[key] = t
+        return True
+
+    def feed(self, frames: Iterable[Frame],
+             limits: dict[str, dict] | None = None) -> list[tuple[str, Finding]]:
+        findings: list[tuple[str, Finding]] = []
+        for frame in frames:
+            track = self.tracks.get(frame.name)
+            if track is None:
+                track = self.tracks[frame.name] = PlayerTrack(self.config)
+            frame_limits = limits.get(frame.type) if limits else None
+            for finding in track.feed(frame, frame_limits):
+                if self._cooled(frame.name, finding, frame.t):
+                    findings.append((frame.name, finding))
+        return findings
+
+    # -- D-01 (flatline half) ---------------------------------------------------------------
+    def flatlines(self) -> list[tuple[str, Finding]]:
+        """Fuel that never moves while the aircraft is flying, reported by the caller on a tick.
+
+        The observed span must cover the window: a track with less history (fresh track, recent
+        reset or connect) is skipped, never flagged. A reading at or below ``flatline_floor`` is
+        legal and never a flatline: an empty tank and the residual fuel of flamed-out engines both
+        glide without burning.
+        """
+        block = self.settings("fuel_flatline")
+        if not block["enabled"]:
+            return []
+        result: list[tuple[str, Finding]] = []
+        window = block["window_s"]
+        for name, track in self.tracks.items():
+            if not track.frames:
+                continue
+            fence = track.frames[-1].t - window - SPAN_EPSILON_S
+            frames = [f for f in track.frames if f.t >= fence]
+            if len(frames) < 5:
+                continue
+            if frames[-1].t - frames[0].t < window - SPAN_EPSILON_S:
+                # less than a full window of history: a short track cannot be a flatline
+                continue
+            if min(f.speed for f in frames) < SCAN_DEFAULTS["flatline_speed"]:
+                continue
+            fuels = [f.fuel for f in frames]
+            if max(fuels) - min(fuels) > SCAN_DEFAULTS["flatline_epsilon"]:
+                continue
+            if fuels[0] <= SCAN_DEFAULTS["flatline_floor"]:
+                # an empty tank or flamed-out engines gliding on residual fuel are legal
+                continue
+            finding = Finding(
+                detector="fuel_flatline",
+                severity="statistical",
+                detail=f"fuel constant at {fuels[0]:.4f} over {window:.0f} s while flying",
+                measured={"fuel": round(fuels[0], 4), "samples": len(frames),
+                          "type": frames[-1].type},
+                expected={"max_delta": SCAN_DEFAULTS["flatline_epsilon"]},
+            )
+            if self._cooled(name, finding, frames[-1].t):
+                result.append((name, finding))
+        return result
+
+
+class ShotLedger:
+    """Correlates a launch with the impact that follows it.
+
+    Guns are deliberately outside the correlation rule: a burst does not raise one shot event
+    per round, so an unmatched gun hit is normal. Gun reach is checked on its own by range.
+
+    Every shot records the weapon name and the weapon object id from the event payload. A shot
+    stays correlated for the whole ``hit_without_shot.window_s`` (180 s default), which must
+    exceed the flight time of the longest guided weapon in play. A hit matches a shot in the
+    window when both carry the same non-None weapon id (the identity of the missile); otherwise
+    matching falls back to the normalised weapon name, where an empty name on either side counts
+    as a match.
+
+    ``started`` is the monotonic time the ledger was created or last reset. For
+    ``hit_without_shot.restart_grace_s`` seconds after that, a non-gun hit with no matching shot
+    is not reported: a bot restarted mid-sortie starts with an empty ledger, so the shots of
+    already-flying weapons are gone. The grace should not be shorter than ``window_s``: a weapon
+    launched before the restart can still be in flight when the bot is back. A gun hit is never
+    gated by the grace.
+    """
+
+    def __init__(self, detectors: dict | None = None):
+        self.config = detectors or {}
+        self.shots: dict[str, deque[tuple[float, str, int | None]]] = {}
+        self._last_finding: dict[tuple[str, str], float] = {}
+        self.started = time.monotonic()
+
+    def settings(self, name: str) -> dict:
+        return detector_settings(self.config, name)
+
+    def enabled(self, name: str) -> bool:
+        return bool(self.settings(name)["enabled"])
+
+    def alert(self, name: str) -> bool:
+        return bool(self.settings(name).get("alert", True))
+
+    def reset(self) -> None:
+        self.shots.clear()
+        self._last_finding.clear()
+        self.started = time.monotonic()
+
+    def _cooled(self, shooter: str, finding: Finding, t: float) -> bool:
+        """True when the finding is outside this shooter's cooldown for the detector."""
+        cooldown = float(self.settings(finding.detector).get("cooldown_s", 30.0))
+        key = (shooter, finding.detector)
+        last = self._last_finding.get(key)
+        if last is not None and last <= t and t - last < cooldown:
+            return False
+        self._last_finding[key] = t
+        return True
+
+    def record_shot(self, t: float, shooter: str, weapon: str,
+                    weapon_id: int | None = None) -> None:
+        self.shots.setdefault(shooter, deque()).append((t, weapon, weapon_id))
+        horizon = t - self.settings("hit_without_shot")["window_s"]
+        while self.shots[shooter] and self.shots[shooter][0][0] < horizon:
+            self.shots[shooter].popleft()
+
+    @staticmethod
+    def _normalise_weapon(name: str) -> str:
+        """Lowercase and drop every character outside a-z0-9 (``AIM-9X`` == ``AIM_9X``)."""
+        return "".join(ch for ch in (name or "").lower() if "a" <= ch <= "z" or "0" <= ch <= "9")
+
+    @classmethod
+    def _matches(cls, hit_weapon: str, shot_weapon: str) -> bool:
+        a = cls._normalise_weapon(hit_weapon)
+        b = cls._normalise_weapon(shot_weapon)
+        if not a or not b:
+            return True
+        return a == b or a.startswith(b) or b.startswith(a)
+
+    def check_hit(self, t: float, shooter: str, weapon: str, distance: float,
+                  target: str | None = None, weapon_id: int | None = None) -> list[Finding]:
+        findings: list[Finding] = []
+        weapon = weapon or ""
+        if weapon.strip().lower() == "gun":
+            block = self.settings("gun_range")
+            if (block["enabled"] and distance
+                    and block["max_range_m"] < distance
+                    <= block["max_range_m"] * GUN_FALLBACK_SANITY_FACTOR):
+                finding = Finding(
+                    detector="gun_range",
+                    severity="critical",
+                    detail=f"gun hit at {distance:.0f} m, beyond {block['max_range_m']:.0f} m",
+                    measured={"distance_m": round(distance, 1), "weapon": weapon, "target": target},
+                    expected={"max_range_m": block["max_range_m"]},
+                )
+                if self._cooled(shooter, finding, t):
+                    findings.append(finding)
+            return findings
+
+        block = self.settings("hit_without_shot")
+        if not block["enabled"]:
+            return findings
+        window = block["window_s"]
+        shots = [entry for entry in self.shots.get(shooter, ()) if t - entry[0] <= window]
+        matched = any(
+            (weapon_id is not None and shot_id is not None and shot_id == weapon_id)
+            or self._matches(weapon, shot_weapon)
+            for _, shot_weapon, shot_id in shots
+        )
+        if matched:
+            return findings
+        grace = float(block.get("restart_grace_s", 180.0))
+        if 0 <= t - self.started < grace:
+            return findings
+        finding = Finding(
+            detector="hit_without_shot",
+            severity="critical",
+            detail=f"hit with {weapon or 'unknown weapon'} and no matching launch in "
+                   f"{window:.0f} s",
+            measured={"weapon": weapon, "weapon_id": weapon_id,
+                      "distance_m": round(distance or 0, 1), "target": target,
+                      "shots_in_window": [w for _, w, _ in shots],
+                      "shot_weapon_ids": [i for _, _, i in shots]},
+            expected={"launch_event": "S_EVENT_SHOT for the same weapon before the hit"},
+        )
+        if self._cooled(shooter, finding, t):
+            findings.append(finding)
+        return findings
+
+
+class WeaponWatch:
+    """Unlimited-weapons detector: ammo snapshots and S_EVENT_SHOT per player.
+
+    The first snapshot of an aircraft is the loadout baseline, whether it is on the ground or
+    airborne. A ground snapshot re-baselines on every sample and clears the shot counters; the
+    first airborne snapshot after a ground sample is the takeoff baseline, so a rearm completed
+    just before wheels-up is not a rise. In the air the baseline never changes: a weapon count
+    that rises above it is a finding, and more shot events of a weapon than the baseline carried
+    is a finding. No rise is reported during the first ``warmup_s`` seconds of a new aircraft, so
+    a loadout DCS is still populating at an air start is not a finding; shot counts are never
+    gated by the warmup.
+
+    A gun shell (category 0) whose baseline count is 0 is an uninitialized gun, not a loadout:
+    the type is tracked as unknown, and its first non-zero snapshot silently becomes the
+    baseline instead of a rise. Once that baseline is set, further rises flag as usual. Any
+    re-baseline resets the unknown set to the types with a zero count in the new snapshot; a
+    non-gun weapon keeps a zero baseline as a real loadout, so a rise from 0 still flags.
+    """
+
+    def __init__(self, detectors: dict | None = None):
+        self.config = detectors or {}
+        self.players: dict[str, _WeaponState] = {}
+        self._last_finding: dict[tuple[str, str], float] = {}
+
+    def settings(self, name: str) -> dict:
+        return detector_settings(self.config, name)
+
+    def enabled(self, name: str) -> bool:
+        return bool(self.settings(name)["enabled"])
+
+    def alert(self, name: str) -> bool:
+        return bool(self.settings(name).get("alert", True))
+
+    def reset(self) -> None:
+        self.players.clear()
+        self._last_finding.clear()
+
+    def _cooled(self, player: str, finding: Finding, t: float) -> bool:
+        """True when the finding is outside this player's cooldown for the detector."""
+        cooldown = float(self.settings(finding.detector).get("cooldown_s", 30.0))
+        key = (player, finding.detector)
+        last = self._last_finding.get(key)
+        if last is not None and last <= t and t - last < cooldown:
+            return False
+        self._last_finding[key] = t
+        return True
+
+    @staticmethod
+    def _baseline_for(state: "_WeaponState", weapon: str) -> tuple[str, int] | None:
+        """Baseline type name and carried count matching *weapon*, or None when absent."""
+        token = _weapon_token(weapon)
+        if not token:
+            return None
+        exact: tuple[str, int] | None = None
+        partial: tuple[str, int] | None = None
+        for type_name, count in state.baseline.items():
+            name_token = _weapon_token(type_name)
+            if name_token == token:
+                exact = (type_name, count)
+                break
+            if partial is None and _weapon_tokens_match(token, name_token):
+                partial = (type_name, count)
+        return exact or partial
+
+    def ammo_snapshot(self, t: float, player: str, uid: int, in_air: bool,
+                      entries: Iterable[dict], aircraft_type: str = "") -> list[Finding]:
+        """One full ammo snapshot for a player unit.
+
+        Entries sharing a typeName are summed into one count; the first non-negative
+        category seen is kept for gun-shell detection.
+        """
+        if not self.enabled("unlimited_weapons"):
+            return []
+        state = self.players.get(player)
+        if state is None or (state.uid is not None and state.uid != uid):
+            state = self.players[player] = _WeaponState(uid=uid, started=t)
+        if state.uid is None:
+            state.uid = uid
+        if aircraft_type:
+            state.aircraft_type = aircraft_type
+        counts: dict[str, int] = {}
+        categories: dict[str, int] = {}
+        for entry in entries:
+            type_name = entry.get("typeName")
+            if not type_name:
+                continue
+            try:
+                category = int(entry.get("category", -1))
+                count = int(entry.get("count", 0))
+            except (TypeError, ValueError):
+                continue
+            if type_name not in categories:
+                categories[type_name] = category
+            elif categories[type_name] < 0 <= category:
+                categories[type_name] = category
+            counts[type_name] = counts.get(type_name, 0) + count
+        gun_shells = 0
+        gun_types: set[str] = set()
+        for type_name, count in counts.items():
+            if categories[type_name] == 0:
+                gun_shells += count
+                gun_types.add(type_name)
+        in_air = bool(in_air)
+        if not in_air or not state.has_baseline or state.last_in_air is False:
+            state.baseline = counts
+            state.baseline_gun = gun_shells
+            state.gun_unknown = {name for name in gun_types if counts[name] == 0}
+            state.has_baseline = True
+            state.shots.clear()
+            state.last_in_air = in_air
+            return []
+        state.last_in_air = in_air
+        warmup_s = float(self.settings("unlimited_weapons").get("warmup_s", 0.0))
+        if t - state.started < warmup_s:
+            return []
+        findings: list[Finding] = []
+        for type_name, count in counts.items():
+            baseline = state.baseline.get(type_name, 0)
+            if count <= baseline:
+                continue
+            # A zero-count gun shell (or one omitted from the baseline) is an uninitialized
+            # gun: the first non-zero count sets the baseline instead of raising a finding.
+            if type_name in state.gun_unknown or (type_name in gun_types
+                                                  and type_name not in state.baseline):
+                previous = state.baseline.get(type_name, 0)
+                state.baseline[type_name] = count
+                state.gun_unknown.discard(type_name)
+                state.baseline_gun += count - previous
+                continue
+            finding = Finding(
+                detector="unlimited_weapons",
+                severity="critical",
+                detail=f"ammo count of {type_name} rose from {baseline} to {count} in the air",
+                measured={"weapon": type_name, "count": count, "baseline": baseline,
+                          "type": state.aircraft_type},
+                expected={"max_count": baseline},
+            )
+            if self._cooled(player, finding, t):
+                findings.append(finding)
+        return findings
+
+    def record_shot(self, t: float, shooter: str, weapon: str) -> list[Finding]:
+        """One S_EVENT_SHOT for a player; a finding when shots exceed the carried loadout."""
+        if not self.enabled("unlimited_weapons"):
+            return []
+        state = self.players.get(shooter)
+        if state is None or not state.has_baseline:
+            return []
+        raw = (weapon or "").strip()
+        if raw.lower() in ("gun", ""):
+            carried = state.baseline_gun
+            if carried <= 0:
+                return []
+            key = "gun"
+            label = "Gun"
+        else:
+            matched = self._baseline_for(state, raw)
+            if matched is None:
+                key = _weapon_token(raw)
+                label = raw
+                carried = 0
+            else:
+                label, carried = matched
+                key = label
+        state.shots[key] = state.shots.get(key, 0) + 1
+        shots = state.shots[key]
+        if shots <= carried:
+            return []
+        finding = Finding(
+            detector="unlimited_weapons",
+            severity="critical",
+            detail=f"fired {shots} rounds of {label}; loadout held {carried}",
+            measured={"weapon": label, "shots": shots, "carried": carried},
+            expected={"max_shots": carried},
+        )
+        if self._cooled(shooter, finding, t):
+            return [finding]
+        return []
+
+
+@dataclass(slots=True)
+class _WeaponState:
+    uid: int | None = None
+    baseline: dict[str, int] = field(default_factory=dict)
+    baseline_gun: int = 0
+    gun_unknown: set[str] = field(default_factory=set)
+    has_baseline: bool = False
+    shots: dict[str, int] = field(default_factory=dict)
+    aircraft_type: str = ""
+    last_in_air: bool | None = None
+    started: float = 0.0
+
+
+def _weapon_token(value: str) -> str:
+    return (value or "").strip().lower().replace("-", "_")
+
+
+def _weapon_tokens_match(a: str, b: str) -> bool:
+    if not a or not b:
+        return False
+    return a == b or a.endswith(b) or b.endswith(a) or a.startswith(b) or b.startswith(a)
+
+
+class SpawnWatch:
+    """Counts births of objects that arrived with no initiator at all.
+
+    A unit the mission itself creates is always born with an initiator the script can name, so a
+    birth payload without that key is an object injected from outside the mission. One such event
+    is noise; a burst of them is an incident. The cooldown turns a burst into one finding instead
+    of one finding per unit.
+    """
+
+    def __init__(self, detectors: dict | None = None):
+        self.block = detector_settings(detectors, "injected_spawn")
+        self.events: deque[float] = deque()
+        self._last_finding: float | None = None
+        self._pending: float | None = None
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.block["enabled"])
+
+    @property
+    def alert(self) -> bool:
+        return bool(self.block["alert"])
+
+    def reset(self) -> None:
+        self.events.clear()
+        self._last_finding = None
+        self._pending = None
+
+    @property
+    def pending(self) -> bool:
+        """True while a raised finding waits for its alert to land."""
+        return self._pending is not None
+
+    def confirm(self) -> None:
+        """Commit a raised finding: its burst is spent and the cooldown starts at its last birth."""
+        if self.events:
+            self._last_finding = self.events[-1]
+        self.events.clear()
+        self._pending = None
+
+    def rearm(self) -> None:
+        """Withdraw a finding whose alert never landed.
+
+        The burst stays in ``events`` and no cooldown is started, so the next un-attributed
+        birth re-raises the same burst instead of being suppressed for the whole cooldown.
+        """
+        self._pending = None
+
+    def feed(self, t: float) -> Finding | None:
+        """One un-attributed birth at mission time *t*; a finding when the threshold is reached."""
+        if not self.enabled:
+            return None
+        if self.events and t < self.events[-1]:
+            # the mission clock went backwards: a new mission, a reload
+            self.reset()
+        window = float(self.block["window_s"])
+        threshold = int(self.block["min_events"])
+        cooldown = float(self.block["cooldown_s"])
+        self.events.append(t)
+        horizon = t - window
+        while self.events and self.events[0] < horizon:
+            self.events.popleft()
+        if self._pending is not None:
+            # this burst already has a finding; the caller has to confirm or re-arm it first
+            return None
+        if len(self.events) < threshold:
+            return None
+        if self._last_finding is not None and t - self._last_finding < cooldown:
+            return None
+        count = len(self.events)
+        self._pending = t
+        return Finding(
+            detector="injected_spawn",
+            severity="critical",
+            detail=f"{count} objects were born in {window:.0f} s with no initiator, so the mission "
+                   f"did not create them",
+            measured={"events": count, "window_s": window},
+            expected={"min_events": threshold},
+        )

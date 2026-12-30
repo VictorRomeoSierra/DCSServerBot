@@ -13,6 +13,7 @@ import zipfile
 from contextlib import suppress
 from core import InstallableExtension, MizFile, utils, DEFAULT_TAG, Server, UnsupportedMizFileException, \
     ServerMaintenanceManager
+from core.extension import version_from_tag
 from io import BytesIO
 from packaging.version import parse
 from typing_extensions import override
@@ -232,6 +233,7 @@ class RealWeather(InstallableExtension):
                              preset: dict | list | str | None = None) -> tuple[str, bool]:
         tmpfd, tmpname = tempfile.mkstemp()
         os.close(tmpfd)
+        self.metar = None
         if await self.generate_config(filename, tmpname):
             return await self.run_realweather(filename, tmpname)
         else:
@@ -242,6 +244,7 @@ class RealWeather(InstallableExtension):
         os.close(tmpfd)
         if use_orig:
             filename = utils.get_orig_file(filename)
+        self.metar = None
         if await self.generate_config(filename, tmpname, config):
             return (await self.run_realweather(filename, tmpname))[0]
         else:
@@ -303,7 +306,7 @@ class RealWeather(InstallableExtension):
                     data = await response.json()
                     if isinstance(data, list):
                         data = data[0]
-                    return data.get('tag_name', '').strip('v')
+                    return version_from_tag(data.get('tag_name', ''))
         return None
 
     @override

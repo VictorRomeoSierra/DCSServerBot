@@ -81,10 +81,9 @@ edit takes precedence over an Era default. The two-pane weapons lists use
 
 **Validate** checks the draft in place and leaves unsaved edits open.
 **Save** validates the Lua 5.1 syntax and checks the revision of the file that the
-editor opened. Updating an existing Config writes the previous file to a sibling
-`.bak` first. The update stops if the backup fails. When two requests in the same
-bot process target one Config, the second checks its revision again after the first
-finishes. **Restore defaults**, **Apply preset**, and **Update Config** use
+editor opened. Updating a Config replaces it without creating a backup.
+When two requests in the same bot process target one Config, the second checks
+its revision again after the first finishes. **Restore defaults**, **Apply preset**, and **Update Config** use
 the same Config writer.
 
 - **Restore defaults** lets you choose settings and supported scalar table rows
@@ -118,8 +117,10 @@ If the result still fails the syntax check, the Config stays unchanged.
 
 After an upgrade, **NEW** highlights additions to an existing Config in the
 editor. **View first addition** opens the relevant section. The web manager
-and verified automatic updates keep the identifiers in a
-small .new.json file beside each Config. These markers survive restarts.
+and verified automatic updates keep the identifiers in a small `.new.json`
+file beside each Config. Starting the bot or reloading Foothold clears
+these markers. For remote instances that connect later, the first Config
+read clears markers from before startup and keeps newer ones.
 With write access, leaving a category or closing the editor clears **NEW**
 for the category you viewed, including its tabs and rows. Other categories,
 instances and Config types keep their markers. **Mark additions as reviewed**
@@ -159,6 +160,14 @@ from this instance’s era and rename the copy if desired. Existing mission file
 are never overwritten. Uploads and downloads start with the Config update
 checked. Uncheck it to leave the external Config alone. The bot checks the merge
 before installation and writes the Config only after the mission is installed.
+
+Full downloads use the packaged warehouses by default. To carry over stock
+and dynamic spawn assignments, select **Keep warehouses from an existing mission**
+and choose a compatible mission on this instance. This applies to each weather
+copy of the download. The bot checks the source again before installation.
+
+After you confirm a download, **Creating copies** shows the server and output
+files. If you choose **Load it now**, the load result appears separately.
 
 **Add to rotation** is off by default. When checked, the plugin requests the
 Missions tab’s existing add action after installation, using the final filename.
@@ -233,10 +242,20 @@ transition in the review. The mission's embedded stamps identify a candidate.
 The bot checks the protected mission data, script contents and resource keys
 against the original before allowing a copy.
 
+Both the web Manager and auto-updater prefer the matching `.dcssb/*.miz.orig`.
+If it is missing, they read the active MIZ, including tables saved by MizEdit.
+A different way of writing the same Lua data does not require approval.
+Presets that change protected settings can still require manual review.
+
 * The copy stays in the same folder. A single version in the filename is updated
   and a custom name without that version gets a version suffix. Existing files
   and bot backups block the destination.
-* The copy keeps local briefings, images, weather, options and warehouse data.
+* Files-only updates keep local warehouses by default. In the web Manager, select
+  **Use warehouses from the new mission** for each copy that should receive
+  the release stock and dynamic spawn assignments. If a linked aircraft type
+  or group is missing, clear the option and review again. Automatic updates
+  keep local stock. Removing a unit also removes its warehouse entry.
+* The copy keeps local briefings, images, weather and options.
   When a release changes the mission layout, the bot verifies the original
   groups, triggers and zones before applying the approved changes. These can include
   ground movements, transfers within a coalition, new AI groups and changes
@@ -316,8 +335,8 @@ are reached. The embed footer states that nothing is written until Apply is pres
 user who uploaded the file can press **Apply** or **Cancel** on that preview; the confirmation
 expires after 120 seconds. Apply re-reads the Saves Config before writing, so if the Config
 changed while you were reviewing it nothing is overwritten and you are asked to upload the file
-again. The previous file is backed up beside it. If the uploaded Config is identical to the
-existing one, the Config is not rewritten and no preview is shown. The public upload and button
+again. If the uploaded Config is identical to the existing one, the Config is
+not rewritten and no preview is shown. The public upload and button
 prompt are removed immediately after the ephemeral confirmation is posted; the ephemeral message
 is edited in place to the result of Apply, Cancel or the timeout, and nothing is posted publicly
 or sent by direct message. No mission is loaded: the next mission start uses the updated Config,

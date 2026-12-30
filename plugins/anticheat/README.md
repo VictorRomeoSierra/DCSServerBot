@@ -1,0 +1,370 @@
+# Anticheat plugin
+
+Behavioural cheat detection for DCS servers. It samples every player aircraft from the mission
+environment, evaluates the samples against physics and event-correlation rules, and stores what
+it finds as evidence for a human to review.
+
+**It never sanctions anybody.** There is no automatic ban, kick or score change in this plugin:
+a finding is a row, an alert and a review flag. The decision is a person's.
+
+## What it detects
+
+| Detector | Severity | Rule |
+|---|---|---|
+| `fuel` | critical | fuel rises in the air by more than the gauge's resolution with no tanker contact, ground refuel or new aircraft to explain it |
+| `fuel_flatline` | statistical | fuel does not move at all while the aircraft is flying, above the 5 % glide floor |
+| `envelope` | critical | a turn rate implying a load factor above the DCS airframe limit, sustained, or a true airspeed above the DCS airframe speed limit |
+| `displacement` | critical | a position jump larger than the sample interval can plausibly cover |
+| `gun_range` | critical | a gun hit beyond the configured maximum range |
+| `hit_without_shot` | critical | a missile, rocket or bomb hit with no launch of that weapon in the window |
+| `injected_spawn` | critical | `S_EVENT_BIRTH` events with no initiator at all: objects created outside the mission |
+| `unlimited_weapons` | critical | an ammo count that rises in the air above the takeoff baseline, or more shot events of a weapon than the loadout carried |
+
+Guns are excluded from the hit-without-shot rule on purpose: a burst does not raise one shot
+event per round, so an unmatched gun hit is normal. Gun reach is covered by its own rule.
+
+### Envelope
+
+The envelope detector has two rules, both driven by the DCS aircraft descriptor
+(`unit:getDesc()`), which the mission sampler ships once per aircraft type. The descriptor
+carries `NyMax` (design load factor limit, g) and `speedMax`, `speedMax0`, `speedMax10K`
+(maximum true airspeed in m/s). These are the same numbers DCS uses for its AI.
+
+The load factor implied by the turn rate between consecutive samples
+(`detectors.envelope.window_s`, default 3 s) is a finding when it stays above
+`NyMax * g_margin` (multiplicative margin, default 1.25 — descriptor limits are optimistic
+for AI) for at least three sample pairs. When the type reports no positive `NyMax`, the
+detector falls back to `g_limit_default * g_margin` (default 9.0 g × 1.25). The finding's
+`expected` block records `limit_source` as `airframe` or `default` and the airframe value.
+
+The true airspeed of the in-air samples inside the same window is a finding when at least
+three samples are above `max(speedMax, speedMax0, speedMax10K) * speed_margin` (default
+1.15). When the type reports none of those speeds, the detector falls back to
+`detectors.envelope.max_speed_ms` (default 1100 m/s ≈ mach 3.2 at altitude, above any DCS
+airframe and far below a mach-9 cheat). Set `max_speed_ms` to `0` to disable that fallback:
+an airframe speed limit still applies. Ground samples never count towards the speed rule.
+Both rules are critical findings; the finding detail and `measured`/`expected` fields name
+the speed or load factor, the limit source, the sample count and the aircraft type, so a
+consistently fast aircraft is caught even when its position jumps stay consistent with its
+reported speed.
+
+### Fuel flatline
+
+A fuel reading that does not change by more than `1e-6` over
+`detectors.fuel_flatline.window_s` (default 60 s) while the aircraft is airborne above 60 m/s is
+a statistical finding. A reading at or below the glide floor of `0.05` (5 % of a full tank) is
+legal and never a finding: an empty tank has nothing to burn, and a jet with flamed-out engines
+gliding on residual fuel keeps its last reading. The floor is a built-in constant, not a config
+key.
+
+### Displacement
+
+Displacement is an airborne term only: both the current sample and the previous one must be
+`in_air` before positions are compared. A jump is only compared between two samples of the
+same flight: the same unit id, the same
+aircraft type, a living airframe and a gap no longer than `detectors.displacement.max_gap_s`
+(default 5 s). A longer gap, a type change or a restored life (a dead airframe alive again)
+resets the track and the frame starts a fresh baseline, so a respawn, a new aircraft or a
+sampling gap never becomes a displacement finding. An `S_EVENT_BIRTH` for a player, a
+connect or a disconnect resets that player's track as well.
+
+### Hit without shot
+
+A hit matches a launch by the weapon object id DCS puts in the event payload when it is present
+in multiplayer (it is sometimes nil there). When the ids differ or either side has no id, matching
+falls back to the weapon name, punctuation-insensitively: both names are lowercased and every
+character outside `a-z0-9` is dropped, so `AIM-9X` matches `AIM_9X`. An empty name on either side
+counts as a match: an unknown hit weapon is never a finding.
+
+`detectors.hit_without_shot.window_s` (default 180) is the correlation window: a launch stays
+paired with the impact that follows it for the whole window. Set it above the flight time of the
+longest guided weapon in play — an AIM-120, AIM-54 or glide bomb can fly for well over a minute,
+and a shorter window turns every late impact into a finding.
+
+`detectors.hit_without_shot.restart_grace_s` (default 180) is a grace period after the ledger is
+created or reset. Inside it, a non-gun hit without a matching shot is not reported: a bot
+restarted mid-sortie starts with an empty ledger, so launches that happened before the restart
+are missing. Keep it at least as long as `window_s`: a weapon launched before the restart can
+still be in flight when the bot is back, and the grace is what covers its impact. A gun hit is
+never gated by the grace; it is still checked by range.
+
+### Unlimited weapons
+
+The ammo loadout is sampled every `ammo_sample_seconds`. A snapshot on the ground is a fresh
+baseline and clears the shot counters; the first snapshot in the air after a ground sample is
+the takeoff baseline, so a rearm finished just before wheels-up is never reported as a rise.
+After that the airborne baseline stays fixed: a weapon count above it is a finding, and more
+`S_EVENT_SHOT` events of a weapon than the baseline carried is a finding.
+
+`detectors.unlimited_weapons.warmup_s` (default 10) is a grace period after a new aircraft
+unit id first appears. While it runs, no count-rise finding is reported, so an air start whose
+first sample catches an empty or partial loadout before DCS populates it is not flagged. Shot
+counts are never gated by the warmup: a shot is a real event. Setting `warmup_s` to `0`
+disables the grace.
+
+### Injected spawns
+
+DCS raises `S_EVENT_BIRTH` for every unit that appears, and a unit the mission created always
+arrives with an `initiator` the script can name. A birth payload with **no `initiator` key at all**
+is therefore an object injected from outside the mission — the aircraft does not exist in the
+mission file, has no group and no pilot. A burst of them (`detectors.injected_spawn.min_events`
+inside `detectors.injected_spawn.window_s`) is recorded as one `ac_incidents` row and raised to
+the admins as one alert; `detectors.injected_spawn.cooldown_s` keeps a 240-unit burst from
+becoming 240 alerts.
+
+A birth is mission-owned when its object id has low byte 1 (`id & 0xFF == 1`, owner 1) and is
+never counted; this covers units spawned at mission start and late-activated mission groups.
+The object id is read from `initiator.unit.id_` (the unit's internal id, also sent explicitly as
+a numeric `initiator.object_id` by missionstats' Lua), falling back to `object_id`. The string
+`initiator.id` is the Mission Editor unit id and is never used for the owner check.
+
+**The incident names no player, and no flag is opened.** The evidence is that units appeared, not
+who made them appear. The alert carries the accounts that were connected and in no aircraft
+(`slot == -1`) at that instant: a spectator leaves no slot-log footprint, so this is the only
+handle the logs give. Treat that list as a starting point for a human, never as proof.
+
+## Install
+
+1. Copy `plugins/anticheat/` into the bot's `plugins/` directory.
+2. Add `anticheat` to `opt_plugins` in `config/main.yaml`.
+3. Create `config/plugins/anticheat.yaml` (generated from `schemas/anticheat_schema.yaml` by the
+   config tool, or written by hand — see the sample below).
+4. Restart the bot. The database tables are created on first load; no manual SQL is needed.
+
+The mission side needs `mission` in the DCS setting `allow_dostring_in` (the same prerequisite
+the MissionStats plugin already relies on). `lua/commands.lua` and `lua/callbacks.lua` are
+installed into the DCS installation automatically on plugin load.
+
+## Configuration
+
+Anticheat is configured in `config/plugins/anticheat.yaml`; a sample is shipped as
+`samples/plugins/anticheat.yaml`, and the block below shows it.
+
+```yaml
+DEFAULT:
+  enabled: true
+  samples_per_second: 5
+  flush_seconds: 1
+  ammo_sample_seconds: 2.0
+  # channel: 1122334455667788
+  alerts:
+    enabled: true
+    cooldown_s: 300
+    mention: true
+  screenshots:
+    # channel: 1122334455667788
+    takeoff: evidence
+  detectors:
+    fuel:
+      enabled: true
+      alert: true
+      screenshot: evidence
+      cooldown_s: 30.0
+      gauge_floor: 0.001
+      give_up_s: 8.0
+    fuel_flatline:
+      enabled: true
+      alert: false
+      screenshot: evidence
+      cooldown_s: 30.0
+      window_s: 60
+    envelope:
+      enabled: true
+      alert: true
+      screenshot: none
+      cooldown_s: 30.0
+      g_limit_default: 9.0
+      g_margin: 1.25
+      window_s: 3.0
+      max_speed_ms: 1100.0
+      speed_margin: 1.15
+    displacement:
+      enabled: true
+      alert: true
+      screenshot: none
+      cooldown_s: 30.0
+      margin: 1.4
+      max_gap_s: 5.0
+    gun_range:
+      enabled: true
+      alert: true
+      screenshot: none
+      cooldown_s: 30.0
+      max_range_m: 10000
+    hit_without_shot:
+      enabled: true
+      alert: true
+      screenshot: none
+      cooldown_s: 30.0
+      window_s: 180.0
+      restart_grace_s: 180.0
+    injected_spawn:
+      enabled: true
+      alert: true
+      window_s: 10.0
+      min_events: 5
+      cooldown_s: 120.0
+    unlimited_weapons:
+      enabled: true
+      alert: true
+      screenshot: evidence
+      cooldown_s: 30.0
+      warmup_s: 10.0
+
+# optional, one section per instance; merged over DEFAULT
+Gotland:
+  samples_per_second: 10
+  detectors:
+    envelope:
+      g_limit_default: 7.5
+```
+
+`DEFAULT` applies to every instance, and an instance section merges over it. Every key is
+optional: a missing key keeps the built-in default shown in this sample.
+
+Each of the eight detector blocks has an `enabled` switch; every block except `fuel_flatline`
+also has `alert`, which defaults to `true` there. Every block except `injected_spawn` has
+`screenshot` (default `evidence` for `fuel`, `fuel_flatline` and `unlimited_weapons`, `none` for
+the others), which selects what a finding of that detector does: `none` no capture,
+`evidence` stores the screenshot on the node with an `ac_screenshots` row, `alert` sends it with
+the alert, `both` does both. `injected_spawn` has no `screenshot` key: its finding is a burst,
+not a single player. The other keys are the tunables of that rule. The full key list with ranges
+and descriptions is in the configuration reference at the bottom of this page, generated from
+the schema.
+
+### Alerts
+
+By default an alert goes to the server's admin channel, then the audit channel; set the
+top-level `channel` key to send every anti-cheat alert and screenshot to one channel.
+`screenshots.channel` overrides the channel for takeoff screenshot alerts only; detector
+screenshots and all normal detector alerts keep using the top-level `channel`.
+
+- `alerts.enabled` is the master switch for admin alerts. Setting it to `false` stops the pings;
+  evidence rows and review flags are still recorded.
+- `alerts.mention` (default `true`) controls the admin ping on an alert. Setting it to `false`
+  posts the alert without pinging admins; the message is still sent.
+- `detectors.<name>.alert: false` silences one detector without disabling it: the finding is
+  still detected and stored.
+- `detectors.<name>.enabled: false` disables detection for that detector: no evidence row, flag
+  or alert.
+- `detectors.<name>.cooldown_s` is the minimum number of seconds between two findings of that
+  detector for the same player. A finding inside the window is suppressed entirely: no evidence
+  row, no flag and no alert.
+- `alerts.cooldown_s` is the minimum number of seconds between two alerts for the same player
+  and the same detector. It suppresses only the alert, not the evidence or the flag. It is
+  independent of `detectors.<name>.cooldown_s`: a finding suppressed by the detector cooldown
+  never reaches the alert layer, while an emitted finding still alerts unless
+  `alerts.cooldown_s` says otherwise.
+
+Only critical findings raise an alert. `fuel_flatline` is statistical and never alerts, whatever
+its `alert` key is set to. A burst of injected spawns is suppressed by
+`detectors.injected_spawn.cooldown_s`, which counts from the last birth of the previous burst and
+is separate from `alerts.cooldown_s`.
+
+### Takeoff screenshots
+
+`screenshots.takeoff` (default `evidence`) selects what happens on a player's first takeoff after
+connecting. An air start also counts: a birth while airborne (an air-spawned aircraft, whose first
+airborne appearance of the session is that birth) captures the same way, since no runway takeoff
+event follows it. The capture is taken once per connection session: a disconnect and reconnect
+resets it, so the next takeoff is captured again. An air start followed by a landing and a runway
+takeoff still captures only once per session.
+
+The capture needs `advanced.server_can_screenshot: true` in that server's block of `servers.yaml`.
+Without it the capture is skipped and one debug line is logged per server.
+
+| Value | Behaviour |
+|:------|:----------|
+| `none` | No capture. |
+| `evidence` | Store the image on the server's node and write an `ac_screenshots` row. |
+| `alert` | Send the image to the admins as an attachment of an alert. |
+| `both` | Store the image as evidence and send the alert. |
+
+The alert channel of a takeoff screenshot is chosen in this order: `screenshots.channel`,
+then the top-level `channel`, then the server's admin channel, then the audit channel. An
+invalid `screenshots.channel` (not a positive channel id) logs one warning per server and
+falls back to the top-level `channel`. Detector screenshot alerts are not affected: they stay
+on the normal alert channel (top-level `channel`, then admin, then audit).
+
+The evidence file is written to `Screenshots/anticheat/ac-<session_id>-<mission_time>.png`
+under the server's home directory on its node, and one `ac_screenshots` row records the path,
+session, player and mission time. Screenshot delivery is independent of `alerts.enabled`:
+`alert` and `both` still send the image when detector alerts are switched off.
+
+The capture has a 10-second timeout. A failed capture, read or store is logged and leaves no row;
+a server-side capture that could not be delivered is kept rather than deleted.
+
+### Detector screenshots
+
+Each detector block except `injected_spawn` has its own `screenshot` setting (`none`, `evidence`,
+`alert` or `both`; default `evidence` for `fuel`, `fuel_flatline` and `unlimited_weapons`, `none`
+for the other detectors). When a finding of that detector fires, critical or statistical, the
+plugin captures a screenshot of the player once per connection session per detector: a
+disconnect and reconnect
+resets it, so the next finding of that detector is captured again. Per-detector captures are
+independent of each other and of the takeoff screenshot, so a `fuel` evidence capture and an
+`envelope` alert capture in the same session both happen.
+
+The screenshot uses the same `server_can_screenshot` gate as the takeoff screenshot and the
+same alert channel and `alerts.mention` handling. Delivery is independent of `alerts.enabled`
+and of the detector's `alert` flag: `evidence` stores the image on the server's node with an
+`ac_screenshots` row, `alert` sends it to the admins as an attachment, and `both` does both.
+The screenshot alert is titled `Anti-cheat: <detector> screenshot` and its plain-text body
+names the player, the server, the detector and the finding detail; the ordinary detector alert
+is unchanged.
+
+## Review
+
+`/anticheat flags <server>` lists the open findings of one server — DCS Admin only. Findings are
+grouped per player and session, and the score rises with every additional hit, so the queue is
+ordered by weight rather than by time.
+
+## Review in the console
+
+The plugin contributes its own admin-console page at `/anticheat` — its review queue, grouped per
+player, with the server incidents card below it. The sidebar entry is **Control > Anti-cheat**
+(glyph `shield`). One finding at `/anticheat/finding/<id>` shows its evidence newest first, the
+takeoff screenshot viewer and the decision form (Dismiss / Watch / Confirm plus an optional note);
+`/anticheat/incidents` lists the server incidents. Nothing there bans, kicks or messages a player.
+
+Two capabilities gate the page: `anticheat.view` for the queue, a finding, the incidents, the
+screenshots and the page stylesheet, and `anticheat.decide` for recording a decision. Both are
+granted to `Admin` and `DCS Admin` and can be adjusted on the console's Access page.
+
+Confirming a finding also stores the player's whole-flight Tacview clip when a Tacview recording
+of that session matches: the clip is trimmed from the recording that covers the session, written to
+`Tacview/evidence` under the server's home directory on its node, and listed on the finding page
+with its recording, time window and created time. Each clip row links to a download route that
+serves the stored `.acmi` file. Nothing is stored when Tacview is unavailable, when no recording
+matches the session, or when the decision was not Confirm.
+
+## Data
+
+Five tables, all prefixed `ac_`:
+
+- `ac_sessions` — one row per player per connection session (`samples`, `mission_name`, `started`,
+  `ended`). A row opens when the player connects and closes on disconnect; at mission end the
+  server's open sessions are closed.
+- `ac_evidence` — one immutable row per finding: detector, severity, mission time, measured,
+  expected, human-readable detail.
+- `ac_flags` — the review queue: one open row per player per session, with a score and a status.
+- `ac_incidents` — the incidents that belong to no player (see `injected_spawn`): server, detector,
+  severity, mission time, the raw event payload, and the candidate list. It has no ucid on purpose —
+  both other stores require one.
+- `ac_screenshots` — one row per stored screenshot: session, ucid, the file `path` on the
+  server's node, and mission time.
+
+Raw samples are not stored per row. 40 players at 5 Hz for a three-hour mission would be 2.2
+million rows; the offline sweep against the server's track file is the place to re-analyse at
+full rate.
+
+## Limits
+
+- A client is authoritative for its own aircraft. Everything here evaluates what a client
+  asserts, which is exactly why findings are evidence rather than verdicts.
+- The airframe limits come from the DCS descriptor (`NyMax`, `speedMax`); some modded aircraft
+  report no usable values and fall back to the configured defaults (`g_limit_default`,
+  `max_speed_ms`).
+- Sensor-picture detection (seeing what the aircraft could not see) is not implemented. It needs
+  a probe of what the server can read about a client's sensor sources first.
+- The client agent is a separate phase and is not part of this plugin yet.

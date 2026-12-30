@@ -22,6 +22,51 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "Generated-By: Babel 2.17.0\n"
 
+msgid "Incident %(id)s"
+msgstr "Olay %(id)s"
+
+msgid "Incident not found."
+msgstr "Olay bulunamadı."
+
+msgid "Spawned units"
+msgstr "Oluşturulan birlikler"
+
+msgid "Category"
+msgstr "Kategori"
+
+msgid "Unit names"
+msgstr "Birlik adları"
+
+msgid "Detector"
+msgstr "Algılayıcı"
+
+msgid "Logged"
+msgstr "Kaydedildi"
+
+msgid "No spawned unit is recorded in this incident's payload."
+msgstr "Bu olayın verisinde oluşturulan birlik kayıtlı değil."
+
+msgid "%(start)s → %(end)s"
+msgstr "%(start)s → %(end)s"
+
+msgid "Clip not found."
+msgstr "Klip bulunamadı."
+
+msgid "No Tacview clip is stored for this finding."
+msgstr "Bu bulgu için kayıtlı Tacview klibi yok."
+
+msgid "Recording %(recording)s"
+msgstr "Kayıt %(recording)s"
+
+msgid "Window"
+msgstr "Zaman aralığı"
+
+msgid "clip"
+msgstr "klip"
+
+msgid "clips"
+msgstr "klip"
+
 #: services/webservice/catalog.py:77
 msgid "per node"
 msgstr "oturum başına"
@@ -16371,9 +16416,6 @@ msgstr "{name} kuruldu. Yapılandırma güncellemesi başarısız oldu. {error}"
 msgid "Item"
 msgstr "Öğe"
 
-msgid "Keep compatible values and back up the existing Config to .bak before updating it."
-msgstr "Uyumlu değerleri koruyun ve güncellemeden önce mevcut yapılandırmayı .bak olarak yedekleyin."
-
 msgid "Keep current rows"
 msgstr "Geçerli satırları koru"
 
@@ -16743,9 +16785,6 @@ msgstr "Bulutlar ve saat"
 msgid "Comes from · METAR"
 msgstr "Geldiği yön · METAR"
 
-msgid "Compatible settings are kept. The current Config will be backed up to .bak."
-msgstr "Uyumlu ayarlar korunur. Mevcut yapılandırma .bak olarak yedeklenecek."
-
 msgid "Config comparison"
 msgstr "Yapılandırma karşılaştırması"
 
@@ -17048,9 +17087,6 @@ msgstr "Silah seçilmedi"
 
 msgid "None"
 msgstr "Yok"
-
-msgid "Nothing has been written. Each existing Config will be backed up before it changes."
-msgstr "Hiçbir şey yazılmadı. Mevcut her yapılandırma değişmeden önce yedeklenecek."
 
 msgid "On this computer"
 msgstr "Bu bilgisayarda"
@@ -17534,9 +17570,6 @@ msgstr ""
 msgid "Updated copy exists"
 msgstr ""
 
-msgid "and {count} more"
-msgstr ""
-
 msgid "same-side transfers"
 msgstr ""
 
@@ -17551,3 +17584,488 @@ msgstr ""
 
 msgid "✓ Saved"
 msgstr ""
+
+#: plugins/foothold/webui.py
+msgid "Waypoint changes require the manual mission updater."
+msgstr "Rota noktası değişiklikleri için görev elle güncellenmelidir."
+
+#: plugins/foothold/webui.py
+msgid "Invalid custom formation table."
+msgstr "Özel diziliş tablosu geçersiz."
+
+#: plugins/foothold/webui.py
+msgid "Invalid custom formation record."
+msgstr "Özel diziliş kaydı geçersiz."
+
+#: plugins/foothold/webui.py
+msgid "Invalid or duplicate custom formation name."
+msgstr "Özel diziliş adı geçersiz veya yineleniyor."
+
+#: plugins/foothold/webui.py
+msgid "Invalid custom formation positions."
+msgstr "Özel diziliş konumları geçersiz."
+
+#: plugins/foothold/webui.py
+msgid "Removed custom formation definition."
+msgstr "Özel diziliş tanımı kaldırılmış."
+
+#: plugins/foothold/webui.py
+msgid "Unreferenced custom formation change."
+msgstr "Değiştirilen özel dizilişe hiçbir rota noktası başvurmuyor."
+
+#: plugins/foothold/webui.py
+msgid "Missing custom formation definition."
+msgstr "Özel diziliş tanımı eksik."
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "Ground waypoint group identity differs: {group}"
+msgstr "Kara rota noktasına ait grup kimliği eşleşmiyor: {group}"
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "Ground waypoint position or type differs: {group}"
+msgstr "Kara rota noktasının konumu veya türü eşleşmiyor: {group}"
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "Ground waypoint conflict: {group} / {field}"
+msgstr "Kara rota noktası çakışması: {group} / {field}"
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "Custom formation conflict: {formation}"
+msgstr "Özel diziliş çakışması: {formation}"
+
+#: plugins/foothold/webui.py
+msgid "Custom formation index exhausted."
+msgstr "Özel dizilişler için kullanılabilir dizin kalmadı."
+
+#: plugins/foothold/webui.py
+msgid "Overlapping ground waypoint edits."
+msgstr "Kara rota noktası değişiklikleri çakışıyor."
+
+#: plugins/foothold/webui.py
+msgid "Ground waypoint merge changed unexpected mission data."
+msgstr "Kara rota noktaları birleştirilirken diğer görev verileri beklenmedik biçimde değişti."
+
+#: plugins/foothold/templates/batch.html
+msgid "Aircraft added"
+msgstr "Eklenen hava araçları"
+
+#: plugins/foothold/templates/batch.html
+msgid "Aircraft changes detected"
+msgstr "Hava aracı değişiklikleri algılandı"
+
+#: plugins/foothold/templates/batch.html
+msgid "Aircraft removed"
+msgstr "Kaldırılan hava araçları"
+
+#: plugins/foothold/templates/batch.html
+msgid "Allow custom mission update"
+msgstr "Özel görevin güncellenmesine izin ver"
+
+#: plugins/foothold/templates/batch.html
+msgid "Create updated copies"
+msgstr "Güncellenmiş kopyalar oluştur"
+
+#: plugins/foothold/templates/batch.html
+msgid "Custom mission detected"
+msgstr "Özel görev algılandı"
+
+#: plugins/foothold/templates/batch.html
+msgid "Foothold will apply available release changes while preserving your custom mission content. Compatibility cannot be guaranteed. Test the updated mission before using it on a live server."
+msgstr "Foothold, görevinizin özel içeriğini koruyarak mevcut sürüm değişikliklerini uygulayacak. Uyumluluk garanti edilemez. Güncellenmiş görevi canlı sunucuda kullanmadan önce test edin."
+
+#: plugins/foothold/templates/batch.html
+msgid "Keep my aircraft additions and removals"
+msgstr "Eklediğim ve kaldırdığım hava araçlarını koru"
+
+#: plugins/foothold/templates/batch.html
+msgid "Keep my custom scripts in the updated mission"
+msgstr "Özel betiklerimi güncellenmiş görevde koru"
+
+#: plugins/foothold/templates/batch.html
+msgid "Unstamped Config"
+msgstr "Sürüm etiketi olmayan yapılandırma"
+
+#: plugins/foothold/templates/batch.html
+msgid "Ground waypoints"
+msgstr "Kara birimlerinin rota noktaları"
+
+#: plugins/foothold/templates/batch.html
+msgid "Local unit changes kept"
+msgstr "Yerel birim değişiklikleri korundu"
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "New groups · {added} · Other release edits · {changed} · Reassigned IDs · {remapped}"
+msgstr "Yeni gruplar · {added} · Diğer sürüm değişiklikleri · {changed} · Yeniden atanan kimlikler · {remapped}"
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "Kept local changes ({count}) · {names}"
+msgstr "Korunan yerel değişiklikler ({count}) · {names}"
+
+#: plugins/foothold/webui.py
+msgid "Missing Config stamps. The original settings match. The new copy restores the release stamps."
+msgstr "Config işaretleri eksik. Özgün ayarlar eşleşiyor. Yeni kopya sürüm işaretlerini geri yükler."
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "{script} — runs once after {seconds} s"
+msgstr "{script} — {seconds} sn sonra bir kez çalışır"
+
+#: plugins/foothold/webui.py
+msgid "Invalid ground unit addition."
+msgstr "Geçersiz kara birimi ekleme işlemi."
+
+#: plugins/foothold/webui.py
+msgid "Reassigned zone identity."
+msgstr "Bölge kimliği yeniden atandı."
+
+#: plugins/foothold/webui.py
+msgid "Zone removals require the manual mission updater."
+msgstr "Bölgelerin kaldırılması için görevi elle güncelleyin."
+
+#: plugins/foothold/templates/batch.html
+msgid "The new copy replaces all bundled Foothold gameplay scripts, including any you edited."
+msgstr "Yeni kopyada Foothold ile gelen tüm oyun betikleri, düzenledikleriniz de dahil olmak üzere yenileriyle değiştirilir."
+
+msgid "%(detail)s Mission time %(clock)s (%(seconds)s s), recorded during %(mission)s."
+msgstr "%(detail)s Görev süresi %(clock)s (%(seconds)s sn), %(mission)s sırasında kaydedildi."
+
+msgid "%(detail)s Mission time %(clock)s (%(seconds)s s)."
+msgstr "%(detail)s Görev süresi %(clock)s (%(seconds)s sn)."
+
+msgid "%(findings)s open findings across %(players)s players and %(servers)s servers, %(order)s."
+msgstr "%(players)s oyuncu ve %(servers)s sunucuda %(findings)s açık bulgu, %(order)s."
+
+msgid "%(findings)s open findings."
+msgstr "%(findings)s açık bulgu."
+
+msgid "%(start)s → %(end)s UTC"
+msgstr "%(start)s → %(end)s UTC"
+
+msgid "A confirmed finding, recorded by a person."
+msgstr "Bir kişi tarafından kaydedilmiş onaylanmış bulgu."
+
+msgid "A lead to check against the session list, never an accusation. The evidence is the unattributed births, not these accounts."
+msgstr "Oturum listesiyle karşılaştırılacak bir ipucu, asla suçlama değil. Kanıt, bu hesaplar değil, sahipsiz doğumlardır."
+
+msgid "A resolved finding keeps its reviewer, decision and note."
+msgstr "Çözülmüş bir bulgu, inceleyicisini, kararını ve notunu korur."
+
+msgid "All incidents →"
+msgstr "Tüm olaylar →"
+
+msgid "Allowed: %(value)s."
+msgstr "İzin verilen: %(value)s."
+
+msgid "An incident records objects that appeared in the mission outside its own script. Each one lists the accounts connected in no aircraft at that moment as candidates only."
+msgstr "Bir olay, görevin kendi betiği dışında ortaya çıkan nesneleri kaydeder. Her biri o anda uçakta olmayan bağlı hesapları yalnızca aday olarak listeler."
+
+msgid "Anti-cheat review"
+msgstr "Anti-hile incelemesi"
+
+msgid "Any server"
+msgstr "Herhangi bir sunucu"
+
+msgid "Any severity"
+msgstr "Herhangi bir önem"
+
+msgid "Any status"
+msgstr "Herhangi bir durum"
+
+msgid "Behavioural findings recorded by the anti-cheat plugin. A finding is evidence, never a verdict — every decision is a person's."
+msgstr "Anti-hile eklentisi tarafından kaydedilen davranışsal bulgular. Bir bulgu kanıttır, asla hüküm değil — her karar bir kişiye aittir."
+
+msgid "Candidates · connected in no aircraft at that moment"
+msgstr "Adaylar · o anda uçakta olmayan bağlı hesaplar"
+
+msgid "Confirm"
+msgstr "Onayla"
+
+msgid "Confirmed"
+msgstr "Onaylandı"
+
+msgid "Critical"
+msgstr "Kritik"
+
+msgid "Detectors"
+msgstr "Algılayıcılar"
+
+msgid "Dismiss"
+msgstr "Reddet"
+
+msgid "Dismissed"
+msgstr "Reddedildi"
+
+msgid "Evidence"
+msgstr "Kanıtlar"
+
+msgid "Evidence frames"
+msgstr "Kanıt kareleri"
+
+msgid "Expected"
+msgstr "Beklenen"
+
+msgid "Finding %(flag)s · session %(session)s · one connection on %(server)s. Evidence is listed newest first."
+msgstr "Bulgu %(flag)s · oturum %(session)s · %(server)s sunucusunda bir bağlantı. Kanıtlar en yeniden eskiye listelenir."
+
+msgid "Finding %(id)s"
+msgstr "Bulgu %(id)s"
+
+msgid "Finding not found."
+msgstr "Bulgu bulunamadı."
+
+msgid "Frame %(index)s"
+msgstr "Kare %(index)s"
+
+msgid "Frame %(index)s of %(count)s"
+msgstr "%(count)s kareden %(index)s."
+
+msgid "Frame %(index)s of %(count)s · mission time %(seconds)s s"
+msgstr "%(count)s kareden %(index)s · görev süresi %(seconds)s sn"
+
+msgid "Frame %(index)s — mission time %(seconds)s s"
+msgstr "Kare %(index)s — görev süresi %(seconds)s sn"
+
+msgid "Frame %(index)s, mission time %(seconds)s s"
+msgstr "Kare %(index)s, görev süresi %(seconds)s sn"
+
+msgid "Screenshots are stored on takeoff when `screenshots.takeoff` is evidence or both, and on a critical finding when that detector's `screenshot` is evidence or both. An alert-only delivery stores no row."
+msgstr "Ekran görüntüleri, `screenshots.takeoff` evidence veya both olduğunda kalkışta, o detektörün `screenshot` değeri evidence veya both olduğunda ise kritik bir bulguda saklanır. Yalnızca uyarı teslimi hiçbir satır kaydetmez."
+
+msgid "Frames are captured at takeoff once per connection and on a critical finding per detector, and stored on the server's node. Select a thumbnail to open that frame in the viewer."
+msgstr "Kareler kalkışta bağlantı başına bir kez ve kritik bir bulguda detektör başına bir kez yakalanır ve sunucunun düğümünde saklanır. Bu kareyi görüntüleyicide açmak için bir küçük resim seçin."
+
+msgid "Highest score first"
+msgstr "Önce en yüksek puan"
+
+msgid "Incident payload"
+msgstr "Olay verisi"
+
+msgid "Incidents that name no player. An incident records that objects appeared in the mission outside its own script; it does not attribute them to anyone."
+msgstr "Hiçbir oyuncuyu adlandırmayan olaylar. Bir olay, görevin kendi betiği dışında nesnelerin ortaya çıktığını kaydeder; bunları kimseye atfetmez."
+
+msgid "Measured"
+msgstr "Ölçülen"
+
+msgid "Newest first"
+msgstr "Önce en yeni"
+
+msgid "No connected account was in no aircraft at that moment."
+msgstr "O anda hiçbir bağlı hesap uçakta değildi."
+
+msgid "No incidents"
+msgstr "Olay yok"
+
+msgid "No objects appeared in a mission outside its own script."
+msgstr "Hiçbir görevde kendi betiği dışında nesne ortaya çıkmadı."
+
+msgid "No open findings"
+msgstr "Açık bulgu yok"
+
+msgid "No screenshot is stored for this session."
+msgstr "Bu oturum için kayıtlı ekran görüntüsü yok."
+
+msgid "Not a cheat. Close the finding with no further review."
+msgstr "Hile değil. Bulguyu başka inceleme olmadan kapat."
+
+msgid "Not found."
+msgstr "Bulunamadı."
+
+msgid "Note"
+msgstr "Not"
+
+msgid "Note (optional)"
+msgstr "Not (isteğe bağlı)"
+
+msgid "Nothing is waiting for review across the servers you can see."
+msgstr "Görebildiğin sunucularda inceleme bekleyen bir şey yok."
+
+msgid "Nothing on this page bans or kicks a player. Dismiss and Confirm record your review only; Watch also adds the player to the watchlist."
+msgstr "Bu sayfadaki hiçbir şey bir oyuncuyu yasaklamaz veya atma. Reddet ve Onayla yalnızca incelemenizi kaydeder; İzle ayrıca oyuncuyu izleme listesine ekler."
+
+msgid "Open incidents"
+msgstr "Açık olaylar"
+
+msgid "Opened"
+msgstr "Açılma"
+
+msgid "Pick what this finding is and add a note. Nothing here bans, kicks or messages the player. Dismiss and Confirm store the decision on the finding; Watch also adds the player to the bot's watchlist."
+msgstr "Bu bulgunun ne olduğunu seçin ve bir not ekleyin. Buradaki hiçbir şey oyuncuyu yasaklamaz, atmaz veya mesaj göndermez. Reddet ve Onayla kararı bulguya kaydeder; İzle ayrıca oyuncuyu botun izleme listesine ekler."
+
+msgid "Player or UCID"
+msgstr "Oyuncu veya UCID"
+
+msgid "Recorded as your signed-in account."
+msgstr "Oturum açmış hesabın olarak kaydedilir."
+
+msgid "Review decision"
+msgstr "Kararı incele"
+
+msgid "Review queue"
+msgstr "İnceleme kuyruğu"
+
+msgid "Review →"
+msgstr "İncele →"
+
+msgid "Reviewer"
+msgstr "İnceleyen"
+
+msgid "Samples"
+msgstr "Örnekler"
+
+msgid "Score"
+msgstr "Puan"
+
+msgid "Screenshot not found."
+msgstr "Ekran görüntüsü bulunamadı."
+
+msgid "Screenshots"
+msgstr "Ekran görüntüleri"
+
+msgid "Server incidents"
+msgstr "Sunucu olayları"
+
+msgid "Server incidents — not attributed to a player"
+msgstr "Sunucu olayları — bir oyuncuya atfedilmez"
+
+msgid "Server settings for this finding — which detectors run, their thresholds and whether alerts are sent — live on"
+msgstr "Bu bulgu için sunucu ayarları — hangi algılayıcıların çalıştığı, eşikleri ve uyarıların gönderilip gönderilmediği — şurada bulunur:"
+
+msgid "Set the flag to Watch and add the player to the bot's watchlist, with this finding as the reason. Admins are alerted when a watched player connects."
+msgstr "Bulgunun durumunu İzle yapar ve oyuncuyu bu bulgu gerekçesiyle botun izleme listesine ekler. İzlenen bir oyuncu bağlandığında yöneticilere uyarı gider."
+
+msgid "Severity"
+msgstr "Önem"
+
+msgid "Show resolved findings"
+msgstr "Çözülmüş bulguları göster"
+
+msgid "Statistical"
+msgstr "İstatistiksel"
+
+msgid "T+%(clock)s · mission time %(seconds)s s"
+msgstr "T+%(clock)s · görev süresi %(seconds)s sn"
+
+msgid "Takeoff screenshots"
+msgstr "Kalkış ekran görüntüleri"
+
+msgid "The decision could not be recorded."
+msgstr "Karar kaydedilemedi."
+
+msgid "The findings could not be read."
+msgstr "Bulgular okunamadı."
+
+msgid "They are not edited here."
+msgstr "Burada düzenlenmezler."
+
+msgid "This finding is already %(status)s."
+msgstr "Bu bulgu zaten %(status)s."
+
+msgid "What you checked, and why this call."
+msgstr "Neyi kontrol ettiğin ve neden bu kararı verdiğin."
+
+msgid "by server"
+msgstr "sunucuya göre"
+
+msgid "entries"
+msgstr "kayıt"
+
+msgid "entry"
+msgstr "kayıt"
+
+msgid "frame"
+msgstr "kare"
+
+msgid "frames"
+msgstr "kare"
+
+msgid "highest score first"
+msgstr "önce en yüksek puan"
+
+msgid "mission time %(clock)s"
+msgstr "görev süresi %(clock)s"
+
+msgid "name or ucid"
+msgstr "ad veya ucid"
+
+msgid "none stored"
+msgstr "kayıtlı yok"
+
+msgid "not proof"
+msgstr "kanıt değil"
+
+msgid "open session"
+msgstr "açık oturum"
+
+msgid "open sessions"
+msgstr "açık oturum"
+
+msgid "record a review decision on a finding: dismiss, watch or confirm"
+msgstr "bir bulgu için inceleme kararı kaydet: reddet, izle veya onayla"
+
+msgid "records only"
+msgstr "yalnızca kayıt"
+
+msgid "ref %(ref)s"
+msgstr "ref %(ref)s"
+
+msgid "score %(score)s"
+msgstr "puan %(score)s"
+
+msgid "screenshots"
+msgstr "ekran görüntüsü"
+
+msgid "stored"
+msgstr "kayıtlı"
+
+msgid "the anti-cheat review queue, one finding with its evidence, and the server incidents"
+msgstr "anti-hile inceleme kuyruğu, kanıtlarıyla birlikte bir bulgu ve sunucu olayları"
+
+msgid "top score %(score)s"
+msgstr "en yüksek puan %(score)s"
+
+#: plugins/anticheat/templates/anticheat/queue.html:67
+msgid "session"
+msgstr "oturum"
+
+#: plugins/foothold/templates/batch.html
+msgid "Use warehouses from the new mission"
+msgstr "Yeni görevin depolarını kullan"
+
+#: plugins/foothold/templates/batch.html
+msgid "Replaces stock and dynamic spawn assignments in this copy."
+msgstr "Bu kopyadaki stokları ve dinamik doğma atamalarını değiştirir."
+
+#: plugins/foothold/webui.py
+msgid "Cannot use the new warehouses. Clear the warehouse option and try again."
+msgstr "Yeni depolar kullanılamıyor. Depo seçeneğinin işaretini kaldırıp tekrar deneyin."
+
+#: plugins/foothold/webui.py
+#, python-brace-format
+msgid "The new warehouses need aircraft {aircraft} in group {group}. Clear the warehouse option and try again."
+msgstr "Yeni depolar için {group} grubunda {aircraft} tipi bir hava aracı gerekiyor. Depo seçeneğinin işaretini kaldırıp tekrar deneyin."
+
+#: plugins/foothold/templates/updates.html
+msgid "Keep warehouses from an existing mission"
+msgstr "Mevcut bir görevin depolarını koru"
+
+#: plugins/foothold/templates/updates.html
+msgid "No compatible mission found. Uncheck this option to use the downloaded warehouses."
+msgstr "Uyumlu görev bulunamadı. İndirilen depoları kullanmak için bu seçeneğin işaretini kaldırın."
+
+#: plugins/foothold/templates/_copy_progress.html
+msgid "Keep this tab open until installation finishes."
+msgstr "Kurulum tamamlanana kadar bu sekmeyi açık tutun."
+
+#: plugins/foothold/webui.py
+msgid "Could not check warehouses. Try again or use the downloaded warehouses."
+msgstr "Depolar kontrol edilemedi. Tekrar deneyin veya indirilen depoları kullanın."
+
+#: plugins/foothold/webui.py
+msgid "Warehouse source changed or is incompatible. Review the download again."
+msgstr "Depo kaynağı değişti veya uyumsuz. İndirmeyi tekrar gözden geçirin."

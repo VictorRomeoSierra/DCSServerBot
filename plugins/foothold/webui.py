@@ -55,7 +55,8 @@ from services.webservice.readmodels import model as readmodel
 
 from . import configdoc, configimport, configrules, filesupdate, guimetadata, missionoptions, missions, releases, weaponcatalog
 from . import actions as foothold_actions
-from . import missionbatch, missionprofiles, missionweather
+from . import missionbatch, missionprofiles, missionwarehouse, missionweather
+from .missionwaypoints import WaypointReviewError
 
 __all__ = [
     "OWNER", "TEMPLATE_DIR", "STATIC_DIR", "PICKER_PATH", "EDITOR_PATH", "OPEN_PATH",
@@ -203,6 +204,8 @@ UPDATES_FAILED = i18n._("Mission update failed: {error}")
 UPDATES_CHANGED = i18n._("The release or source mission changed. Review Mission updates again.")
 # Babel cannot see the dynamic entry.message in batch.html or its source in missionbatch.py.
 i18n._("Mission changed after review.")
+i18n._("Cannot use the new warehouses. Clear the warehouse option and try again.")
+i18n._("The new warehouses need aircraft {aircraft} in group {group}. Clear the warehouse option and try again.")
 i18n._("Source changed while making the copy.")
 i18n._("Selected missions have different defaults for the same Config.")
 i18n._("Check the existing Config before updating this mission.")
@@ -210,6 +213,28 @@ i18n._("The existing Config is newer than this release.")
 i18n._("Could not review the instance Config.")
 i18n._("Invalid mission Config.")
 i18n._("This Config update would change the current era.")
+i18n._("New groups · {added} · Other release edits · {changed} · Reassigned IDs · {remapped}")
+i18n._("Kept local changes ({count}) · {names}")
+i18n._("Missing Config stamps. The original settings match. The new copy restores the release stamps.")
+i18n._("{script} — runs once after {seconds} s")
+i18n._("Invalid ground unit addition.")
+i18n._("Reassigned zone identity.")
+i18n._("Zone removals require the manual mission updater.")
+i18n._("Waypoint changes require the manual mission updater.")
+i18n._("Invalid custom formation table.")
+i18n._("Invalid custom formation record.")
+i18n._("Invalid or duplicate custom formation name.")
+i18n._("Invalid custom formation positions.")
+i18n._("Removed custom formation definition.")
+i18n._("Unreferenced custom formation change.")
+i18n._("Missing custom formation definition.")
+i18n._("Ground waypoint group identity differs: {group}")
+i18n._("Ground waypoint position or type differs: {group}")
+i18n._("Ground waypoint conflict: {group} / {field}")
+i18n._("Custom formation conflict: {formation}")
+i18n._("Custom formation index exhausted.")
+i18n._("Overlapping ground waypoint edits.")
+i18n._("Ground waypoint merge changed unexpected mission data.")
 UPDATES_WRITTEN = i18n._("Added {name} to the server's Missions folder.")
 UPDATES_EXISTS = i18n._("A mission with that name already exists.")
 UPDATES_COPY = i18n._("Create updated copy")
@@ -229,7 +254,7 @@ UPDATES_ERA_DEFAULT = i18n._("From the embedded Config")
 UPDATES_ERA_WW2 = i18n._("Normandy uses the WW2 Config")
 UPDATES_NO_ERA = i18n._("No era set")
 UPDATES_CONFIG = i18n._("Update Config after download")
-UPDATES_CONFIG_KEEP = i18n._("Keep compatible values and back up the existing Config to .bak before updating it.")
+UPDATES_CONFIG_KEEP = i18n._("Carry compatible settings forward into the mission's Config. New settings use mission defaults.")
 UPDATES_CONFIG_CREATE = i18n._("Create the missing Config from this mission’s defaults.")
 UPDATES_CONFIG_NOTE = i18n._("Leave unchecked to skip writing the Config. Missions of this type share the same Config on this instance.")
 UPDATES_CONFIRM = i18n._("Review the installation again. The package, destination or Config may have changed.")
@@ -2861,6 +2886,7 @@ async def _load_installed(request, ctx, canonical, name, added, options):
 
 async def _installation_notice(request, result, config, rotation, *, upload=False, copies=(), launch="", notify=True,
                                start_load=None):
+    load_id = None
     installed = ", ".join(copies) or posixpath.basename(result.path.replace("\\", "/"))
     ok = config is None or config.ok
     if config is None:
@@ -2874,10 +2900,7 @@ async def _installation_notice(request, result, config, rotation, *, upload=Fals
     if upload and ok:
         if config is None:
             message += " " + i18n.translate(request, "No Config changes.")
-        elif config.backup:
-            message += " " + _say_translate(request, "Previous Config backed up to {path}.",
-                                            path=_display_path(config.backup))
-        else:
+        elif config.created:
             message = _say_translate(request, "Installed {name} and created {config}.",
                                      name=installed, config=_display_path(config.path))
     if rotation:
@@ -2907,7 +2930,7 @@ async def _installation_notice(request, result, config, rotation, *, upload=Fals
             operation = _load_installed(request, ctx, canonical, launch or installed, added, load)
             message += " " + added.message
             if start_load and load.choice != "later":
-                start_load(launch or installed, operation)
+                load_id = start_load(launch or installed, operation)
                 # Let the existing live checks and action start before we redirect, without waiting for DCS.
                 await asyncio.sleep(0)
             else:
@@ -2924,6 +2947,7 @@ async def _installation_notice(request, result, config, rotation, *, upload=Fals
     if not notify:
         return message, ok
     _notice(request, message, ok=ok)
+    return load_id
 
 
 async def _upload_limit(request: Request):
@@ -2988,6 +3012,17 @@ async def _profile_outputs(request, server, form, choices):
 async def _mission_profiles(request, form, server):
     task = _form_value(form, "task")
     kind = _form_value(form, "kind")
+    if task == "warehouses":
+        revision = _form_value(form, "review_revision")
+        if not revision or request.session.get("foothold_download") != revision:
+            raise ValueError(UPDATES_CONFIRM)
+        _, plan = await _review_package(server, await releases.latest(), _form_value(form, "mission_asset"), None)
+        if plan.revision != revision:
+            raise ValueError(UPDATES_CONFIRM)
+        try:
+            return {"sources": await missionwarehouse.choices(server, plan)}
+        except missionwarehouse.SOURCE_ERRORS as error:
+            raise ValueError(i18n._("Could not check warehouses. Try again or use the downloaded warehouses.")) from error
     if task == "sources":
         items, error = await _read_mission_list(server)
         if error:
@@ -3058,7 +3093,7 @@ def _upload_review(request, server, plan, info, *, filename=None, update=False, 
 
 def _download_review(request, server, mission, release, asset, plan, *, filename=None, update_config=False,
                      invalid=False, options=None, create=None, add_rotation=False, load_options=(False, False),
-                     use_options=False, preferences=_LoadPreferences()):
+                     use_options=False, preferences=_LoadPreferences(), warehouse_source=""):
     request.session["foothold_download"] = plan.revision
     changes = []
     config_error = ""
@@ -3083,7 +3118,7 @@ def _download_review(request, server, mission, release, asset, plan, *, filename
         server_param=SERVER_PARAM, mission_param=MISSION_PARAM,
         server_value=_server_name(server), mission_value=(mission.relative_path or mission.name) if mission else "",
         release=release, asset_name=asset.name, review=plan, update_config=update_config,
-        review_directory=_display_directory(plan.directory),
+        review_directory=_display_directory(plan.directory), warehouse_source=warehouse_source,
         review_config_path=_display_path(plan.current.path),
         use_options=use_options, option_groups=missionoptions.fields(plan.options, options or {}),
         package_options=missionoptions.snapshot(plan.options),
@@ -3269,8 +3304,10 @@ def add_routes(router: APIRouter) -> APIRouter:
         return (session.get_csrf_token(request), _node_name(server), _instance_name(server), _server_name(server), token)
 
     def start_batch_load(request, server, group, name, operation):
-        group.load_id = secrets.token_urlsafe(24)
-        key = load_key(request, server, group.load_id)
+        token = secrets.token_urlsafe(24)
+        if group is not None:
+            group.load_id = token
+        key = load_key(request, server, token)
         task = asyncio.create_task(operation)
         loads[key] = (name, task)
 
@@ -3280,6 +3317,7 @@ def add_routes(router: APIRouter) -> APIRouter:
             _schedule_eviction(loads, load_timers, key)
 
         task.add_done_callback(finished)
+        return token
 
     def load_status(request, server_name, token):
         if not token or not _allowed(request, CAPABILITY_WRITE):
@@ -3378,7 +3416,9 @@ def add_routes(router: APIRouter) -> APIRouter:
 
     @router.get(PICKER_PATH, response_class=HTMLResponse, name="page-foothold")
     async def _picker(request: Request):
-        return HTMLResponse(i18n.render(request, PICKER_TEMPLATE, **await picker_context(request)),
+        context = await picker_context(request)
+        context["launch_status"] = load_status(request, context["selected_name"], request.query_params.get("load_id"))
+        return HTMLResponse(i18n.render(request, PICKER_TEMPLATE, **context),
                             headers={"Cache-Control": "no-store"})
 
     def editor_load_status(request, context):
@@ -3809,13 +3849,16 @@ def add_routes(router: APIRouter) -> APIRouter:
                 return rotation
         try:
             if job.phase == "checking":
-                await missionbatch.review(server, item, job.plans)
+                await missionbatch.review(server, item, job.plans, warehouse_sources=job.warehouse_sources)
             else:
                 state = actions_page.state_of(server.status)
                 if state not in getattr(actions_page, "MISSIONS_UPLOAD_STATES",
                                         ("UNREGISTERED", "SHUTDOWN", "STOPPED", "PAUSED", "RUNNING")):
                     raise ValueError("Server is busy. Try again after the transition.")
                 await missionbatch.install(server, item, job.plans)
+        except WaypointReviewError as exc:
+            item.message = str(exc)
+            item.message_sentence = exc.sentence
         except ValueError as exc:
             item.message = str(exc)
         except Exception:
@@ -3933,6 +3976,7 @@ def add_routes(router: APIRouter) -> APIRouter:
                         mount.url(PICKER_PATH, app=request.app) + f"?{SERVER_PARAM}={_query_quote(_server_name(server))}"),
             release_url=f"{releases.RELEASE_URL}/tag/{release.tag}" if release else releases.RELEASE_URL,
             release=release, source_digest=source_digest, files_message=files_message, review=None,
+            launch_status=load_status(request, _server_name(server), request.query_params.get("load_id")),
             server_param=SERVER_PARAM, mission_param=MISSION_PARAM,
             server_value=_server_name(server), mission_value=(mission.relative_path or mission.name) if mission else "",
             text={"files": UPDATES_FILES, "full": UPDATES_FULL, "catalog": UPDATES_CATALOG,
@@ -4006,6 +4050,15 @@ def add_routes(router: APIRouter) -> APIRouter:
                               else next(reversed(copies)))
                     if launch not in copies:
                         raise ValueError("Select which mission to load.")
+                warehouse_source = ""
+                if _form_value(form, "keep_warehouses") == "1":
+                    warehouse_source = _form_value(form, "warehouse_source")
+                    try:
+                        plan = await missionwarehouse.apply(server, plan, warehouse_source)
+                    except missionwarehouse.SOURCE_ERRORS:
+                        _notice(request, i18n.translate(request, i18n._(
+                            "Warehouse source changed or is incompatible. Review the download again.")), ok=False)
+                        return RedirectResponse(url, status_code=303)
                 result, config = await missions.install_download(
                     server, plan, update_config=update_config, filename=filename, options=options, variants=copies)
                 if copies and not result.ok:
@@ -4017,13 +4070,18 @@ def add_routes(router: APIRouter) -> APIRouter:
                                             filename=filename if invalid else posixpath.basename(result.path.replace("\\", "/")),
                                             update_config=update_config, invalid=invalid, options=options, use_options=use_options,
                                             create=create, add_rotation=add_rotation, load_options=load_options,
+                                            warehouse_source=warehouse_source,
                                             preferences=_load_preferences(form) if load_options[1] else _LoadPreferences())
                 if create and result.ok:
                     url = _picker_url(request, server)
                 if result.ok and (update_config or add_rotation or copies):
-                    await _installation_notice(request, result, config, rotation, copies=copies, launch=launch)
+                    load_id = await _installation_notice(
+                        request, result, config, rotation, copies=copies, launch=launch,
+                        start_load=lambda name, operation: start_batch_load(request, server, None, name, operation))
                     if update_config and (config is None or config.ok):
-                        return _redirect_editor(request, server, missions.ConfigTarget(missions.config_variant(plan.entry)))
+                        url = _editor_url(request, server, missions.ConfigTarget(missions.config_variant(plan.entry)))
+                    if load_id:
+                        url += "&load_id=" + load_id
                     return RedirectResponse(url, status_code=303)
             else:
                 raise ValueError("Choose a mission update action.")
